@@ -2,7 +2,7 @@
 
 //  Copyright 2001 Dietmar Kuehl
 //  Copyright 2002-2009, 2014 Beman Dawes
-//  Copyright 2021-2022 Andrey Semashev
+//  Copyright 2021-2026 Andrey Semashev
 
 //  Distributed under the Boost Software License, Version 1.0.
 //  See http://www.boost.org/LICENSE_1_0.txt
@@ -24,18 +24,6 @@
 #include <windows.h>
 
 #include <boost/filesystem/detail/header.hpp> // must be the last #include
-
-#ifndef IO_REPARSE_TAG_DEDUP
-#define IO_REPARSE_TAG_DEDUP (0x80000013L)
-#endif
-
-#ifndef IO_REPARSE_TAG_MOUNT_POINT
-#define IO_REPARSE_TAG_MOUNT_POINT (0xA0000003L)
-#endif
-
-#ifndef IO_REPARSE_TAG_SYMLINK
-#define IO_REPARSE_TAG_SYMLINK (0xA000000CL)
-#endif
 
 namespace boost {
 namespace filesystem {
@@ -159,6 +147,8 @@ struct object_attributes
     PVOID SecurityQualityOfService;
 };
 
+// Note: The OBJ_* constants below are only provided by <winternl.h> on MinGW and
+// the Windows SDK, which is not included by <windows.h>, so define them here
 #ifndef OBJ_CASE_INSENSITIVE
 #define OBJ_CASE_INSENSITIVE 0x00000040
 #endif
@@ -166,6 +156,8 @@ struct object_attributes
 #define OBJ_DONT_REPARSE 0x00001000
 #endif
 
+// Note: MinGW defines the FILE_* create disposition and create options constants in <winnt.h>,
+// but the Windows SDK defines those in <winternl.h>, which is not included by <windows.h>
 #ifndef FILE_SUPERSEDE
 #define FILE_SUPERSEDE 0x00000000
 #endif
@@ -238,37 +230,6 @@ typedef boost::winapi::NTSTATUS_ (NTAPI NtQueryDirectoryFile_t)(
     /*in*/ BOOLEAN RestartScan);
 
 extern NtQueryDirectoryFile_t* nt_query_directory_file_api;
-
-//! FILE_INFO_BY_HANDLE_CLASS enum entries
-enum file_info_by_handle_class
-{
-    file_basic_info_class = 0,
-    file_disposition_info_class = 4,
-    file_attribute_tag_info_class = 9,
-    file_id_both_directory_info_class = 10,
-    file_id_both_directory_restart_info_class = 11,
-    file_full_directory_info_class = 14,
-    file_full_directory_restart_info_class = 15,
-    file_id_extd_directory_info_class = 19,
-    file_id_extd_directory_restart_info_class = 20,
-    file_disposition_info_ex_class = 21
-};
-
-//! FILE_ATTRIBUTE_TAG_INFO definition from Windows SDK
-struct file_attribute_tag_info
-{
-    DWORD FileAttributes;
-    DWORD ReparseTag;
-};
-
-//! GetFileInformationByHandleEx signature. Available since Windows Vista.
-typedef BOOL (WINAPI GetFileInformationByHandleEx_t)(
-    /*__in*/  HANDLE hFile,
-    /*__in*/  file_info_by_handle_class FileInformationClass, // the actual type is FILE_INFO_BY_HANDLE_CLASS enum
-    /*__out_bcount(dwBufferSize)*/ LPVOID lpFileInformation,
-    /*__in*/  DWORD dwBufferSize);
-
-extern GetFileInformationByHandleEx_t* get_file_information_by_handle_ex_api;
 
 //! Creates a file handle
 inline unique_handle create_file_handle

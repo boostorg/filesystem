@@ -8,6 +8,10 @@
 
 [section:changelog Changelog]
 
+[heading 1.94.0]
+
+* Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.
+
 [heading 1.93.0]
 
 * Reworked documentation, converted to QuickBook and Doxygen.

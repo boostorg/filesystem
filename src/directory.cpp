@@ -2,7 +2,7 @@
 
 //  Copyright 2002-2009, 2014 Beman Dawes
 //  Copyright 2001 Dietmar Kuehl
-//  Copyright 2019, 2022-2024 Andrey Semashev
+//  Copyright 2019-2026 Andrey Semashev
 
 //  Distributed under the Boost Software License, Version 1.0.
 //  See http://www.boost.org/LICENSE_1_0.txt
@@ -502,7 +502,16 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
     return system::error_code();
 }
 
-system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& imp, fs::path const& dir, directory_options opts, directory_iterator_params* params, fs::path& first_filename, fs::file_status&, fs::file_status&)
+system::error_code dir_itr_create
+(
+    boost::intrusive_ptr< detail::dir_itr_imp >& imp,
+    fs::path const& dir,
+    directory_options opts,
+    directory_iterator_params* params,
+    fs::path& first_filename,
+    fs::file_status&,
+    fs::file_status&
+)
 {
     std::size_t extra_size = 0u;
 #if defined(BOOST_FILESYSTEM_USE_READDIR_R)
@@ -626,13 +635,12 @@ inline void set_file_statuses(DWORD attrs, const ULONG* reparse_point_tag, fs::p
     }
 }
 
-//! FILE_ID_128 definition from Windows SDK
-struct file_id_128
-{
-    BYTE Identifier[16];
-};
-
-//! FILE_DIRECTORY_INFORMATION definition from Windows DDK. Used by NtQueryDirectoryFile, supported since Windows NT 4.0 (probably).
+/*!
+ * \brief `FILE_DIRECTORY_INFORMATION` definition from Windows DDK. Used by `NtQueryDirectoryFile`, supported since Windows NT 4.0 (probably).
+ *
+ * Note: Not provided by <windows.h> on any supported compiler (MinGW-w64 defines it in <winternl.h>
+ *       but the Windows SDK doesn't), so it has to be defined here.
+ */
 struct file_directory_information
 {
     ULONG NextEntryOffset;
@@ -645,62 +653,6 @@ struct file_directory_information
     LARGE_INTEGER AllocationSize;
     ULONG FileAttributes;
     ULONG FileNameLength;
-    WCHAR FileName[1];
-};
-
-//! FILE_ID_BOTH_DIR_INFO definition from Windows SDK. Basic support for directory iteration using GetFileInformationByHandleEx, supported since Windows Vista.
-struct file_id_both_dir_info
-{
-    DWORD NextEntryOffset;
-    DWORD FileIndex;
-    LARGE_INTEGER CreationTime;
-    LARGE_INTEGER LastAccessTime;
-    LARGE_INTEGER LastWriteTime;
-    LARGE_INTEGER ChangeTime;
-    LARGE_INTEGER EndOfFile;
-    LARGE_INTEGER AllocationSize;
-    DWORD FileAttributes;
-    DWORD FileNameLength;
-    DWORD EaSize;
-    CCHAR ShortNameLength;
-    WCHAR ShortName[12];
-    LARGE_INTEGER FileId;
-    WCHAR FileName[1];
-};
-
-//! FILE_FULL_DIR_INFO definition from Windows SDK. More lightweight than FILE_ID_BOTH_DIR_INFO, supported since Windows 8.
-struct file_full_dir_info
-{
-    ULONG NextEntryOffset;
-    ULONG FileIndex;
-    LARGE_INTEGER CreationTime;
-    LARGE_INTEGER LastAccessTime;
-    LARGE_INTEGER LastWriteTime;
-    LARGE_INTEGER ChangeTime;
-    LARGE_INTEGER EndOfFile;
-    LARGE_INTEGER AllocationSize;
-    ULONG FileAttributes;
-    ULONG FileNameLength;
-    ULONG EaSize;
-    WCHAR FileName[1];
-};
-
-//! FILE_ID_EXTD_DIR_INFO definition from Windows SDK. Provides reparse point tag, which saves us querying it with a few separate syscalls. Supported since Windows 8.
-struct file_id_extd_dir_info
-{
-    ULONG NextEntryOffset;
-    ULONG FileIndex;
-    LARGE_INTEGER CreationTime;
-    LARGE_INTEGER LastAccessTime;
-    LARGE_INTEGER LastWriteTime;
-    LARGE_INTEGER ChangeTime;
-    LARGE_INTEGER EndOfFile;
-    LARGE_INTEGER AllocationSize;
-    ULONG FileAttributes;
-    ULONG FileNameLength;
-    ULONG EaSize;
-    ULONG ReparsePointTag;
-    file_id_128 FileId;
     WCHAR FileName[1];
 };
 
@@ -750,10 +702,10 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
     {
     case file_id_extd_dir_info_format:
         {
-            const file_id_extd_dir_info* data = static_cast< const file_id_extd_dir_info* >(current_data);
+            const FILE_ID_EXTD_DIR_INFO* data = static_cast< const FILE_ID_EXTD_DIR_INFO* >(current_data);
             if (data->NextEntryOffset == 0u)
             {
-                if (!filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api)(imp.handle, file_id_extd_directory_info_class, extra_data, dir_itr_extra_size))
+                if (!::GetFileInformationByHandleEx(imp.handle, FileIdExtdDirectoryInfo, extra_data, dir_itr_extra_size))
                 {
                     DWORD error = ::GetLastError();
 
@@ -765,12 +717,12 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
                 }
 
                 imp.current_offset = 0u;
-                data = static_cast< const file_id_extd_dir_info* >(extra_data);
+                data = static_cast< const FILE_ID_EXTD_DIR_INFO* >(extra_data);
             }
             else
             {
                 imp.current_offset += data->NextEntryOffset;
-                data = reinterpret_cast< const file_id_extd_dir_info* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
+                data = reinterpret_cast< const FILE_ID_EXTD_DIR_INFO* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
             }
 
             filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
@@ -780,10 +732,10 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
 
     case file_full_dir_info_format:
         {
-            const file_full_dir_info* data = static_cast< const file_full_dir_info* >(current_data);
+            const FILE_FULL_DIR_INFO* data = static_cast< const FILE_FULL_DIR_INFO* >(current_data);
             if (data->NextEntryOffset == 0u)
             {
-                if (!filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api)(imp.handle, file_full_directory_info_class, extra_data, dir_itr_extra_size))
+                if (!::GetFileInformationByHandleEx(imp.handle, FileFullDirectoryInfo, extra_data, dir_itr_extra_size))
                 {
                     DWORD error = ::GetLastError();
 
@@ -795,12 +747,12 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
                 }
 
                 imp.current_offset = 0u;
-                data = static_cast< const file_full_dir_info* >(extra_data);
+                data = static_cast< const FILE_FULL_DIR_INFO* >(extra_data);
             }
             else
             {
                 imp.current_offset += data->NextEntryOffset;
-                data = reinterpret_cast< const file_full_dir_info* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
+                data = reinterpret_cast< const FILE_FULL_DIR_INFO* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
             }
 
             filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
@@ -810,10 +762,10 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
 
     case file_id_both_dir_info_format:
         {
-            const file_id_both_dir_info* data = static_cast< const file_id_both_dir_info* >(current_data);
+            const FILE_ID_BOTH_DIR_INFO* data = static_cast< const FILE_ID_BOTH_DIR_INFO* >(current_data);
             if (data->NextEntryOffset == 0u)
             {
-                if (!filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api)(imp.handle, file_id_both_directory_info_class, extra_data, dir_itr_extra_size))
+                if (!::GetFileInformationByHandleEx(imp.handle, FileIdBothDirectoryInfo, extra_data, dir_itr_extra_size))
                 {
                     DWORD error = ::GetLastError();
 
@@ -825,12 +777,12 @@ system::error_code dir_itr_increment(dir_itr_imp& imp, fs::path& filename, fs::f
                 }
 
                 imp.current_offset = 0u;
-                data = static_cast< const file_id_both_dir_info* >(extra_data);
+                data = static_cast< const FILE_ID_BOTH_DIR_INFO* >(extra_data);
             }
             else
             {
                 imp.current_offset += data->NextEntryOffset;
-                data = reinterpret_cast< const file_id_both_dir_info* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
+                data = reinterpret_cast< const FILE_ID_BOTH_DIR_INFO* >(static_cast< const unsigned char* >(current_data) + data->NextEntryOffset);
             }
 
             filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
@@ -917,13 +869,20 @@ inline bool is_dir_info_class_not_supported(DWORD error)
         error == ERROR_INTERNAL_ERROR || error == static_cast< DWORD >(NTE_BAD_SIGNATURE);
 }
 
-system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& imp, fs::path const& dir, directory_options opts, directory_iterator_params* params, fs::path& first_filename, fs::file_status& sf, fs::file_status& symlink_sf)
+system::error_code dir_itr_create
+(
+    boost::intrusive_ptr< detail::dir_itr_imp >& imp,
+    fs::path const& dir,
+    directory_options opts,
+    directory_iterator_params* params,
+    fs::path& first_filename,
+    fs::file_status& sf,
+    fs::file_status& symlink_sf
+)
 {
     boost::intrusive_ptr< detail::dir_itr_imp > pimpl(new (dir_itr_extra_size) detail::dir_itr_imp());
     if (BOOST_UNLIKELY(!pimpl))
         return make_error_code(system::errc::not_enough_memory);
-
-    GetFileInformationByHandleEx_t* get_file_information_by_handle_ex = filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api);
 
     unique_handle h;
     HANDLE iterator_handle;
@@ -950,20 +909,10 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
 
         iterator_handle = h.get();
 
-        if (BOOST_LIKELY(get_file_information_by_handle_ex != nullptr))
+        FILE_ATTRIBUTE_TAG_INFO info;
+        BOOL res = ::GetFileInformationByHandleEx(iterator_handle, FileAttributeTagInfo, &info, sizeof(info));
+        if (BOOST_LIKELY(!!res))
         {
-            file_attribute_tag_info info;
-            BOOL res = get_file_information_by_handle_ex(iterator_handle, file_attribute_tag_info_class, &info, sizeof(info));
-            if (BOOST_UNLIKELY(!res))
-            {
-                // On FAT/exFAT filesystems requesting FILE_ATTRIBUTE_TAG_INFO returns ERROR_INVALID_PARAMETER. See the comment in symlink_status.
-                DWORD error = ::GetLastError();
-                if (error == ERROR_INVALID_PARAMETER || error == ERROR_NOT_SUPPORTED)
-                    goto use_get_file_information_by_handle;
-
-                return system::error_code(error, system::system_category());
-            }
-
             if (BOOST_UNLIKELY((info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0u))
                 return make_error_code(system::errc::not_a_directory);
 
@@ -975,16 +924,20 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
         }
         else
         {
-        use_get_file_information_by_handle:
-            BY_HANDLE_FILE_INFORMATION info;
-            BOOL res = ::GetFileInformationByHandle(iterator_handle, &info);
+            // On FAT/exFAT filesystems requesting FILE_ATTRIBUTE_TAG_INFO returns ERROR_INVALID_PARAMETER. See the comment in symlink_status.
+            DWORD error = ::GetLastError();
+            if (error != ERROR_INVALID_PARAMETER && error != ERROR_NOT_SUPPORTED)
+                return system::error_code(error, system::system_category());
+
+            BY_HANDLE_FILE_INFORMATION legacy_info;
+            res = ::GetFileInformationByHandle(iterator_handle, &legacy_info);
             if (BOOST_UNLIKELY(!res))
                 goto return_last_error;
 
-            if (BOOST_UNLIKELY((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0u))
+            if (BOOST_UNLIKELY((legacy_info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0u))
                 return make_error_code(system::errc::not_a_directory);
 
-            if ((opts & directory_options::_detail_no_follow) != directory_options::none && (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u)
+            if ((opts & directory_options::_detail_no_follow) != directory_options::none && (legacy_info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0u)
             {
                 error_code ec;
                 const ULONG reparse_point_tag = detail::get_reparse_point_tag_ioctl(iterator_handle, dir, &ec);
@@ -1002,7 +955,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
     {
     case file_id_extd_dir_info_format:
         {
-            if (!get_file_information_by_handle_ex(iterator_handle, file_id_extd_directory_restart_info_class, extra_data, dir_itr_extra_size))
+            if (!::GetFileInformationByHandleEx(iterator_handle, FileIdExtdDirectoryRestartInfo, extra_data, dir_itr_extra_size))
             {
                 DWORD error = ::GetLastError();
 
@@ -1022,7 +975,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
 
             pimpl->extra_data_format = file_id_extd_dir_info_format;
 
-            const file_id_extd_dir_info* data = static_cast< const file_id_extd_dir_info* >(extra_data);
+            const FILE_ID_EXTD_DIR_INFO* data = static_cast< const FILE_ID_EXTD_DIR_INFO* >(extra_data);
             first_filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
 
             set_file_statuses(data->FileAttributes, &data->ReparsePointTag, first_filename, sf, symlink_sf);
@@ -1032,7 +985,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
     case file_full_dir_info_format:
     fallback_to_file_full_dir_info_format:
         {
-            if (!get_file_information_by_handle_ex(iterator_handle, file_full_directory_restart_info_class, extra_data, dir_itr_extra_size))
+            if (!::GetFileInformationByHandleEx(iterator_handle, FileFullDirectoryRestartInfo, extra_data, dir_itr_extra_size))
             {
                 DWORD error = ::GetLastError();
 
@@ -1052,7 +1005,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
 
             pimpl->extra_data_format = file_full_dir_info_format;
 
-            const file_full_dir_info* data = static_cast< const file_full_dir_info* >(extra_data);
+            const FILE_FULL_DIR_INFO* data = static_cast< const FILE_FULL_DIR_INFO* >(extra_data);
             first_filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
 
             set_file_statuses(data->FileAttributes, nullptr, first_filename, sf, symlink_sf);
@@ -1062,7 +1015,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
     case file_id_both_dir_info_format:
     fallback_to_file_id_both_dir_info_format:
         {
-            if (!get_file_information_by_handle_ex(iterator_handle, file_id_both_directory_restart_info_class, extra_data, dir_itr_extra_size))
+            if (!::GetFileInformationByHandleEx(iterator_handle, FileIdBothDirectoryRestartInfo, extra_data, dir_itr_extra_size))
             {
                 DWORD error = ::GetLastError();
 
@@ -1082,7 +1035,7 @@ system::error_code dir_itr_create(boost::intrusive_ptr< detail::dir_itr_imp >& i
 
             pimpl->extra_data_format = file_id_both_dir_info_format;
 
-            const file_id_both_dir_info* data = static_cast< const file_id_both_dir_info* >(extra_data);
+            const FILE_ID_BOTH_DIR_INFO* data = static_cast< const FILE_ID_BOTH_DIR_INFO* >(extra_data);
             first_filename.assign(data->FileName, data->FileName + data->FileNameLength / sizeof(WCHAR));
 
             set_file_statuses(data->FileAttributes, nullptr, first_filename, sf, symlink_sf);
@@ -1258,12 +1211,9 @@ bool is_empty_directory(unique_handle&& h, path const& p, error_code* ec)
 //! Initializes directory iterator implementation
 void init_directory_iterator_impl() noexcept
 {
-    if (filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api) != nullptr)
-    {
-        // Enable the latest format we support. It will get downgraded, if needed, as we attempt
-        // to create the directory iterator the first time.
-        filesystem::detail::atomic_store_relaxed(g_extra_data_format, file_id_extd_dir_info_format);
-    }
+    // Enable the latest format we support. It will get downgraded, if needed, as we attempt
+    // to create the directory iterator the first time.
+    filesystem::detail::atomic_store_relaxed(g_extra_data_format, file_id_extd_dir_info_format);
 }
 
 #endif // defined(BOOST_FILESYSTEM_WINDOWS_API)
@@ -1278,7 +1228,8 @@ BOOST_FILESYSTEM_DECL
 void directory_iterator_construct(directory_iterator& it, path const& p, directory_options opts, directory_iterator_params* params, system::error_code* ec)
 {
     // At most one of the two options may be specified, and follow_directory_symlink is ignored for directory_iterator.
-    BOOST_ASSERT((opts & (directory_options::follow_directory_symlink | directory_options::_detail_no_follow)) != (directory_options::follow_directory_symlink | directory_options::_detail_no_follow));
+    BOOST_ASSERT((opts & (directory_options::follow_directory_symlink | directory_options::_detail_no_follow)) !=
+        (directory_options::follow_directory_symlink | directory_options::_detail_no_follow));
 
     if (BOOST_UNLIKELY(p.empty()))
     {
@@ -1412,7 +1363,8 @@ BOOST_FILESYSTEM_DECL
 void recursive_directory_iterator_construct(recursive_directory_iterator& it, path const& dir_path, directory_options opts, system::error_code* ec)
 {
     // At most one of the two options may be specified
-    BOOST_ASSERT((opts & (directory_options::follow_directory_symlink | directory_options::_detail_no_follow)) != (directory_options::follow_directory_symlink | directory_options::_detail_no_follow));
+    BOOST_ASSERT((opts & (directory_options::follow_directory_symlink | directory_options::_detail_no_follow)) !=
+        (directory_options::follow_directory_symlink | directory_options::_detail_no_follow));
 
     if (ec)
         ec->clear();
@@ -1652,7 +1604,8 @@ void recursive_directory_iterator_increment(recursive_directory_iterator& it, sy
                         dir_it_filename = detail::path_algorithms::filename_v4(dir_it->path());
                     }
 
-                    // Try to open the file as a directory right away. This effectively tests whether the file is a directory, and, if it is, opens the directory in one system call.
+                    // Try to open the file as a directory right away. This effectively tests whether the file is a directory, and, if it is,
+                    // opens the directory in one system call.
                     detail::directory_iterator_params params{ detail::openat_directory(parentdir_fd, dir_it_filename, imp->m_options, ec) };
                     if (!!ec)
                     {
@@ -1663,7 +1616,8 @@ void recursive_directory_iterator_increment(recursive_directory_iterator& it, sy
                             (
                                 // Skip dangling symlink, if requested by options
                                 ec == system::error_code(ENOENT, system::system_category()) && symlink_ft == symlink_file &&
-                                (imp->m_options & (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)) == (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)
+                                (imp->m_options & (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)) ==
+                                    (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)
                             )
                         )
                         {
@@ -1731,7 +1685,8 @@ void recursive_directory_iterator_increment(recursive_directory_iterator& it, sy
                     if (BOOST_UNLIKELY(!!ec))
                     {
                         if (ec == make_error_condition(system::errc::no_such_file_or_directory) && symlink_ft == symlink_file &&
-                            (imp->m_options & (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)) == (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks))
+                            (imp->m_options & (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks)) ==
+                                (directory_options::follow_directory_symlink | directory_options::skip_dangling_symlinks))
                         {
                             // Skip dangling symlink and continue iteration on the current depth level
                             ec.clear();

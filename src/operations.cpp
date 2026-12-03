@@ -2,7 +2,7 @@
 
 //  Copyright 2002-2009, 2014 Beman Dawes
 //  Copyright 2001 Dietmar Kuehl
-//  Copyright 2018-2024 Andrey Semashev
+//  Copyright 2018-2026 Andrey Semashev
 
 //  Distributed under the Boost Software License, Version 1.0.
 //  See http://www.boost.org/LICENSE_1_0.txt
@@ -152,6 +152,10 @@
 #include <io.h>
 #include <windows.h>
 #include <winnt.h>
+#include <winioctl.h> // FSCTL_GET_REPARSE_POINT
+#if defined(__MINGW32__)
+#include <_mingw.h> // __MINGW64_VERSION_MAJOR/MINOR
+#endif
 #if defined(__BORLANDC__) || defined(__MWERKS__)
 #if defined(BOOST_BORLANDC)
 using std::time_t;
@@ -196,23 +200,6 @@ using boost::system::system_category;
 #endif
 
 #else // defined(BOOST_FILESYSTEM_POSIX_API)
-
-#ifndef MAXIMUM_REPARSE_DATA_BUFFER_SIZE
-#define MAXIMUM_REPARSE_DATA_BUFFER_SIZE (16 * 1024)
-#endif
-
-#ifndef FSCTL_GET_REPARSE_POINT
-#define FSCTL_GET_REPARSE_POINT 0x900a8
-#endif
-
-#ifndef SYMLINK_FLAG_RELATIVE
-#define SYMLINK_FLAG_RELATIVE 1
-#endif
-
-// Fallback for MinGW/Cygwin
-#ifndef SYMBOLIC_LINK_FLAG_DIRECTORY
-#define SYMBOLIC_LINK_FLAG_DIRECTORY 0x1
-#endif
 
 #ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
 #define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
@@ -1253,6 +1240,8 @@ uintmax_t remove_all_impl
 //                                                                                      //
 //--------------------------------------------------------------------------------------//
 
+// Note: The following structs are not provided by MinGW-w64 headers in Desktop API family, so we define them locally
+
 //! FILE_BASIC_INFO definition from Windows SDK
 struct file_basic_info
 {
@@ -1274,6 +1263,12 @@ struct file_disposition_info_ex
 {
     DWORD Flags;
 };
+
+// MinGW-w64 WinAPI headers prior to 12.0.0 have a buggy preprocessor condition on _WIN32_WINNT instead of NTDDI_VERSION,
+// which effectively hides the FileDispositionInfoEx value of the FILE_INFO_BY_HANDLE_CLASS enum.
+#if defined(__MINGW64_VERSION_MAJOR) && (__MINGW64_VERSION_MAJOR < 12)
+BOOST_INLINE_VARIABLE constexpr FILE_INFO_BY_HANDLE_CLASS FileDispositionInfoEx = static_cast< FILE_INFO_BY_HANDLE_CLASS >(21);
+#endif // defined(__MINGW64_VERSION_MAJOR) && (__MINGW64_VERSION_MAJOR < 12)
 
 #ifndef FILE_DISPOSITION_FLAG_DELETE
 #define FILE_DISPOSITION_FLAG_DELETE 0x00000001
@@ -1352,36 +1347,10 @@ union reparse_data_buffer_with_storage
     unsigned char storage[MAXIMUM_REPARSE_DATA_BUFFER_SIZE];
 };
 
-//  Windows kernel32.dll functions that may or may not be present
-//  must be accessed through pointers
-
-typedef BOOL (WINAPI CreateHardLinkW_t)(
-    /*__in*/ LPCWSTR lpFileName,
-    /*__in*/ LPCWSTR lpExistingFileName,
-    /*__reserved*/ LPSECURITY_ATTRIBUTES lpSecurityAttributes);
-
-CreateHardLinkW_t* create_hard_link_api = nullptr;
-
-typedef BOOLEAN (WINAPI CreateSymbolicLinkW_t)(
-    /*__in*/ LPCWSTR lpSymlinkFileName,
-    /*__in*/ LPCWSTR lpTargetFileName,
-    /*__in*/ DWORD dwFlags);
-
-CreateSymbolicLinkW_t* create_symbolic_link_api = nullptr;
-
-//! SetFileInformationByHandle signature. Available since Windows Vista.
-typedef BOOL (WINAPI SetFileInformationByHandle_t)(
-    /*_In_*/ HANDLE hFile,
-    /*_In_*/ file_info_by_handle_class FileInformationClass, // the actual type is FILE_INFO_BY_HANDLE_CLASS enum
-    /*_In_reads_bytes_(dwBufferSize)*/ LPVOID lpFileInformation,
-    /*_In_*/ DWORD dwBufferSize);
-
-SetFileInformationByHandle_t* set_file_information_by_handle_api = nullptr;
-
 } // unnamed namespace
 
-GetFileInformationByHandleEx_t* get_file_information_by_handle_ex_api = nullptr;
-
+// NtCreateFile and NtQueryDirectoryFile native functions are not exposed through import
+// libraries and must be accessed through pointers loaded from ntdll.dll
 NtCreateFile_t* nt_create_file_api = nullptr;
 NtQueryDirectoryFile_t* nt_query_directory_file_api = nullptr;
 
@@ -1390,36 +1359,21 @@ namespace {
 //! remove() implementation type
 enum remove_impl_type
 {
-    remove_nt5,                            //!< Use Windows XP API
-    remove_disp,                           //!< Use FILE_DISPOSITION_INFO (Windows Vista and later)
+    remove_disp,                           //!< Use FILE_DISPOSITION_INFO
     remove_disp_ex_flag_posix_semantics,   //!< Use FILE_DISPOSITION_INFO_EX with FILE_DISPOSITION_FLAG_POSIX_SEMANTICS
     remove_disp_ex_flag_ignore_readonly    //!< Use FILE_DISPOSITION_INFO_EX with FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE
 };
 
-remove_impl_type g_remove_impl_type = remove_nt5;
+remove_impl_type g_remove_impl_type = remove_disp_ex_flag_ignore_readonly;
 
-//! Initializes WinAPI function pointers
+//! The flag indicates whether OBJ_DONT_REPARSE flag is not supported by the kernel
+bool g_no_obj_dont_reparse = false;
+
+//! Initializes native WinAPI function pointers
 BOOST_FILESYSTEM_INIT_FUNC init_winapi_func_ptrs()
 {
-    boost::winapi::HMODULE_ h = boost::winapi::GetModuleHandleW(L"kernel32.dll");
-    if (BOOST_LIKELY(!!h))
-    {
-        GetFileInformationByHandleEx_t* get_file_information_by_handle_ex = boost::winapi::get_proc_address<GetFileInformationByHandleEx_t*>(h, "GetFileInformationByHandleEx");
-        filesystem::detail::atomic_store_relaxed(get_file_information_by_handle_ex_api, get_file_information_by_handle_ex);
-        SetFileInformationByHandle_t* set_file_information_by_handle = boost::winapi::get_proc_address<SetFileInformationByHandle_t*>(h, "SetFileInformationByHandle");
-        filesystem::detail::atomic_store_relaxed(set_file_information_by_handle_api, set_file_information_by_handle);
-        filesystem::detail::atomic_store_relaxed(create_hard_link_api, boost::winapi::get_proc_address<CreateHardLinkW_t*>(h, "CreateHardLinkW"));
-        filesystem::detail::atomic_store_relaxed(create_symbolic_link_api, boost::winapi::get_proc_address<CreateSymbolicLinkW_t*>(h, "CreateSymbolicLinkW"));
-
-        if (get_file_information_by_handle_ex && set_file_information_by_handle)
-        {
-            // Enable the most advanced implementation based on GetFileInformationByHandleEx/SetFileInformationByHandle.
-            // If certain flags are not supported by the OS, the remove() implementation will downgrade accordingly.
-            filesystem::detail::atomic_store_relaxed(g_remove_impl_type, remove_disp_ex_flag_ignore_readonly);
-        }
-    }
-
-    h = boost::winapi::GetModuleHandleW(L"ntdll.dll");
+    // Note: ntdll.dll is always loaded into the process
+    boost::winapi::HMODULE_ h = boost::winapi::GetModuleHandleW(L"ntdll.dll");
     if (BOOST_LIKELY(!!h))
     {
         filesystem::detail::atomic_store_relaxed(nt_create_file_api, boost::winapi::get_proc_address<NtCreateFile_t*>(h, "NtCreateFile"));
@@ -1544,9 +1498,6 @@ inline DWORD to_FILETIME(std::time_t t, FILETIME& ft)
 
 } // unnamed namespace
 
-//! The flag indicates whether OBJ_DONT_REPARSE flag is not supported by the kernel
-static bool g_no_obj_dont_reparse = false;
-
 //! Creates a file handle for a file relative to a previously opened base directory. The file path must be relative and in preferred format.
 boost::winapi::NTSTATUS_ nt_create_file_handle_at
 (
@@ -1596,7 +1547,7 @@ boost::winapi::NTSTATUS_ nt_create_file_handle_at
 
     if (BOOST_UNLIKELY(BOOST_NTSTATUS_EQ(status, STATUS_INVALID_PARAMETER) && (obj_attrs.Attributes & OBJ_DONT_REPARSE) != 0u))
     {
-        // OBJ_DONT_REPARSE is supported since Windows 10, retry without it
+        // OBJ_DONT_REPARSE is supported since Windows 10 1607, retry without it
         filesystem::detail::atomic_store_relaxed(g_no_obj_dont_reparse, true);
         obj_attrs.Attributes &= ~static_cast< ULONG >(OBJ_DONT_REPARSE);
 
@@ -1689,45 +1640,35 @@ fs::file_status status_by_handle(HANDLE h, path const& p, error_code* ec)
     fs::file_type ftype;
     DWORD attrs;
     ULONG reparse_tag = 0u;
-    GetFileInformationByHandleEx_t* get_file_information_by_handle_ex = filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api);
-    if (BOOST_LIKELY(get_file_information_by_handle_ex != nullptr))
+    FILE_ATTRIBUTE_TAG_INFO info;
+    BOOL res = ::GetFileInformationByHandleEx(h, FileAttributeTagInfo, &info, sizeof(info));
+    if (BOOST_LIKELY(!!res))
     {
-        file_attribute_tag_info info;
-        BOOL res = get_file_information_by_handle_ex(h, file_attribute_tag_info_class, &info, sizeof(info));
-        if (BOOST_UNLIKELY(!res))
-        {
-            // On FAT/exFAT filesystems requesting FILE_ATTRIBUTE_TAG_INFO returns ERROR_INVALID_PARAMETER.
-            // Presumably, this is because these filesystems don't support reparse points, so ReparseTag
-            // cannot be returned. Also check ERROR_NOT_SUPPORTED for good measure. Fall back to the legacy
-            // code path in this case.
-            DWORD err = ::GetLastError();
-            if (err == ERROR_INVALID_PARAMETER || err == ERROR_NOT_SUPPORTED)
-                goto use_get_file_information_by_handle;
-
-            return process_status_failure(err, p, ec);
-        }
-
         attrs = info.FileAttributes;
         reparse_tag = info.ReparseTag;
     }
     else
     {
-    use_get_file_information_by_handle:
-        BY_HANDLE_FILE_INFORMATION info;
-        BOOL res = ::GetFileInformationByHandle(h, &info);
+        // On FAT/exFAT filesystems requesting FILE_ATTRIBUTE_TAG_INFO returns ERROR_INVALID_PARAMETER.
+        // Presumably, this is because these filesystems don't support reparse points, so ReparseTag
+        // cannot be returned. Also check ERROR_NOT_SUPPORTED for good measure. Fall back to the legacy
+        // code path in this case.
+        DWORD err = ::GetLastError();
+        if (err != ERROR_INVALID_PARAMETER && err != ERROR_NOT_SUPPORTED)
+            return process_status_failure(err, p, ec);
+
+        BY_HANDLE_FILE_INFORMATION legacy_info;
+        res = ::GetFileInformationByHandle(h, &legacy_info);
         if (BOOST_UNLIKELY(!res))
             return process_status_failure(p, ec);
 
-        attrs = info.dwFileAttributes;
+        attrs = legacy_info.dwFileAttributes;
 
         if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0u)
         {
             reparse_tag = get_reparse_point_tag_ioctl(h, p, ec);
-            if (ec)
-            {
-                if (BOOST_UNLIKELY(!!ec))
-                    return fs::file_status(fs::status_error);
-            }
+            if (ec && BOOST_UNLIKELY(!!*ec))
+                return fs::file_status(fs::status_error);
         }
     }
 
@@ -1822,66 +1763,11 @@ fs::file_status status_impl(path const& p, error_code* ec)
 
 namespace {
 
-//! remove() implementation for Windows XP and older
-bool remove_nt5_impl(path const& p, DWORD attrs, error_code* ec)
+//! remove() by handle implementation
+DWORD remove_by_handle(HANDLE handle)
 {
-    const bool is_directory = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    const bool is_read_only = (attrs & FILE_ATTRIBUTE_READONLY) != 0;
-    if (is_read_only)
-    {
-        // RemoveDirectoryW and DeleteFileW do not allow to remove a read-only file, so we have to drop the attribute
-        DWORD new_attrs = attrs & ~FILE_ATTRIBUTE_READONLY;
-        BOOL res = ::SetFileAttributesW(p.c_str(), new_attrs);
-        if (BOOST_UNLIKELY(!res))
-        {
-            DWORD err = ::GetLastError();
-            if (!not_found_error(err))
-                emit_error(err, p, ec, "boost::filesystem::remove");
+    remove_impl_type impl = filesystem::detail::atomic_load_relaxed(g_remove_impl_type);
 
-            return false;
-        }
-    }
-
-    BOOL res;
-    if (!is_directory)
-    {
-        // DeleteFileW works for file symlinks by removing the symlink, not the target.
-        res = ::DeleteFileW(p.c_str());
-    }
-    else
-    {
-        // RemoveDirectoryW works for symlinks and junctions by removing the symlink, not the target,
-        // even if the target directory is not empty.
-        // Note that unlike opening the directory with FILE_FLAG_DELETE_ON_CLOSE flag, RemoveDirectoryW
-        // will fail if the directory is not empty.
-        res = ::RemoveDirectoryW(p.c_str());
-    }
-
-    if (BOOST_UNLIKELY(!res))
-    {
-        DWORD err = ::GetLastError();
-        if (!not_found_error(err))
-        {
-            if (is_read_only)
-            {
-                // Try to restore the read-only attribute
-                ::SetFileAttributesW(p.c_str(), attrs);
-            }
-
-            emit_error(err, p, ec, "boost::filesystem::remove");
-        }
-
-        return false;
-    }
-
-    return true;
-}
-
-//! remove() by handle implementation for Windows Vista and newer
-DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
-{
-    GetFileInformationByHandleEx_t* get_file_information_by_handle_ex = filesystem::detail::atomic_load_relaxed(get_file_information_by_handle_ex_api);
-    SetFileInformationByHandle_t* set_file_information_by_handle = filesystem::detail::atomic_load_relaxed(set_file_information_by_handle_api);
     DWORD err = 0u;
     switch (impl)
     {
@@ -1889,7 +1775,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
         {
             file_disposition_info_ex info;
             info.Flags = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE;
-            BOOL res = set_file_information_by_handle(handle, file_disposition_info_ex_class, &info, sizeof(info));
+            BOOL res = ::SetFileInformationByHandle(handle, FileDispositionInfoEx, &info, sizeof(info));
             if (BOOST_LIKELY(!!res))
                 break;
 
@@ -1911,7 +1797,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
         {
             file_disposition_info_ex info;
             info.Flags = FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS;
-            BOOL res = set_file_information_by_handle(handle, file_disposition_info_ex_class, &info, sizeof(info));
+            BOOL res = ::SetFileInformationByHandle(handle, FileDispositionInfoEx, &info, sizeof(info));
             if (BOOST_LIKELY(!!res))
             {
                 err = 0u;
@@ -1923,13 +1809,13 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
             {
                 // Check if the file is read-only and reset the attribute
                 file_basic_info basic_info;
-                res = get_file_information_by_handle_ex(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                res = ::GetFileInformationByHandleEx(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
                 if (BOOST_UNLIKELY(!res || (basic_info.FileAttributes & FILE_ATTRIBUTE_READONLY) == 0))
                     break; // return ERROR_ACCESS_DENIED
 
                 basic_info.FileAttributes &= ~FILE_ATTRIBUTE_READONLY;
 
-                res = set_file_information_by_handle(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                res = ::SetFileInformationByHandle(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
                 if (BOOST_UNLIKELY(!res))
                 {
                     err = ::GetLastError();
@@ -1937,7 +1823,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
                 }
 
                 // Try to set the flag again
-                res = set_file_information_by_handle(handle, file_disposition_info_ex_class, &info, sizeof(info));
+                res = ::SetFileInformationByHandle(handle, FileDispositionInfoEx, &info, sizeof(info));
                 if (BOOST_LIKELY(!!res))
                 {
                     err = 0u;
@@ -1948,7 +1834,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
 
                 // Try to restore the read-only flag
                 basic_info.FileAttributes |= FILE_ATTRIBUTE_READONLY;
-                set_file_information_by_handle(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                ::SetFileInformationByHandle(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
 
                 break;
             }
@@ -1969,7 +1855,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
         {
             file_disposition_info info;
             info.DeleteFile = true;
-            BOOL res = set_file_information_by_handle(handle, file_disposition_info_class, &info, sizeof(info));
+            BOOL res = ::SetFileInformationByHandle(handle, FileDispositionInfo, &info, sizeof(info));
             if (BOOST_LIKELY(!!res))
             {
                 err = 0u;
@@ -1981,13 +1867,13 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
             {
                 // Check if the file is read-only and reset the attribute
                 file_basic_info basic_info;
-                res = get_file_information_by_handle_ex(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                res = ::GetFileInformationByHandleEx(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
                 if (BOOST_UNLIKELY(!res || (basic_info.FileAttributes & FILE_ATTRIBUTE_READONLY) == 0))
                     break; // return ERROR_ACCESS_DENIED
 
                 basic_info.FileAttributes &= ~FILE_ATTRIBUTE_READONLY;
 
-                res = set_file_information_by_handle(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                res = ::SetFileInformationByHandle(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
                 if (BOOST_UNLIKELY(!res))
                 {
                     err = ::GetLastError();
@@ -1995,7 +1881,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
                 }
 
                 // Try to set the flag again
-                res = set_file_information_by_handle(handle, file_disposition_info_class, &info, sizeof(info));
+                res = ::SetFileInformationByHandle(handle, FileDispositionInfo, &info, sizeof(info));
                 if (BOOST_LIKELY(!!res))
                 {
                     err = 0u;
@@ -2006,7 +1892,7 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
 
                 // Try to restore the read-only flag
                 basic_info.FileAttributes |= FILE_ATTRIBUTE_READONLY;
-                set_file_information_by_handle(handle, file_basic_info_class, &basic_info, sizeof(basic_info));
+                ::SetFileInformationByHandle(handle, FileBasicInfo, &basic_info, sizeof(basic_info));
             }
 
             break;
@@ -2016,8 +1902,8 @@ DWORD remove_nt6_by_handle(HANDLE handle, remove_impl_type impl)
     return err;
 }
 
-//! remove() implementation for Windows Vista and newer
-inline bool remove_nt6_impl(path const& p, remove_impl_type impl, error_code* ec)
+//! remove() implementation
+inline bool remove_impl(path const& p, error_code* ec)
 {
     unique_handle h(create_file_handle(
         p,
@@ -2038,39 +1924,15 @@ inline bool remove_nt6_impl(path const& p, remove_impl_type impl, error_code* ec
         return false;
     }
 
-    err = fs::detail::remove_nt6_by_handle(h.get(), impl);
+    err = fs::detail::remove_by_handle(h.get());
     if (BOOST_UNLIKELY(err != 0u))
         goto return_error;
 
     return true;
 }
 
-//! remove() implementation
-inline bool remove_impl(path const& p, error_code* ec)
-{
-    remove_impl_type impl = fs::detail::atomic_load_relaxed(g_remove_impl_type);
-    if (BOOST_LIKELY(impl != remove_nt5))
-    {
-        return fs::detail::remove_nt6_impl(p, impl, ec);
-    }
-    else
-    {
-        const DWORD attrs = ::GetFileAttributesW(p.c_str());
-        if (BOOST_UNLIKELY(attrs == INVALID_FILE_ATTRIBUTES))
-        {
-            DWORD err = ::GetLastError();
-            if (!not_found_error(err))
-                emit_error(err, p, ec, "boost::filesystem::remove");
-
-            return false;
-        }
-
-        return fs::detail::remove_nt5_impl(p, attrs, ec);
-    }
-}
-
-//! remove_all() by handle implementation for Windows Vista and newer
-uintmax_t remove_all_nt6_by_handle(HANDLE h, path const& p, error_code* ec)
+//! remove_all() by handle implementation
+uintmax_t remove_all_by_handle(HANDLE h, path const& p, error_code* ec)
 {
     error_code local_ec;
     fs::file_status st(fs::detail::status_by_handle(h, p, &local_ec));
@@ -2155,7 +2017,7 @@ uintmax_t remove_all_nt6_by_handle(HANDLE h, path const& p, error_code* ec)
                 }
             }
 
-            count += fs::detail::remove_all_nt6_by_handle(hh.get(), nested_path, ec);
+            count += fs::detail::remove_all_by_handle(hh.get(), nested_path, ec);
             if (ec && *ec)
                 return static_cast< uintmax_t >(-1);
 
@@ -2166,7 +2028,7 @@ uintmax_t remove_all_nt6_by_handle(HANDLE h, path const& p, error_code* ec)
         }
     }
 
-    DWORD err = fs::detail::remove_nt6_by_handle(h, fs::detail::atomic_load_relaxed(g_remove_impl_type));
+    DWORD err = fs::detail::remove_by_handle(h);
     if (BOOST_UNLIKELY(err != 0u))
     {
         emit_error(err, p, ec, "boost::filesystem::remove_all");
@@ -2177,101 +2039,28 @@ uintmax_t remove_all_nt6_by_handle(HANDLE h, path const& p, error_code* ec)
     return count;
 }
 
-//! remove_all() implementation for Windows XP and older
-uintmax_t remove_all_nt5_impl(path const& p, error_code* ec)
-{
-    error_code dit_create_ec;
-    for (unsigned int attempt = 0u; attempt < remove_all_directory_replaced_retry_count; ++attempt)
-    {
-        const DWORD attrs = ::GetFileAttributesW(p.c_str());
-        if (BOOST_UNLIKELY(attrs == INVALID_FILE_ATTRIBUTES))
-        {
-            DWORD err = ::GetLastError();
-            if (not_found_error(err))
-                return 0u;
-
-            emit_error(err, p, ec, "boost::filesystem::remove_all");
-            return static_cast< uintmax_t >(-1);
-        }
-
-        // Recurse into directories, but not into junctions or directory symlinks
-        const bool recurse = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0;
-        uintmax_t count = 0u;
-        if (recurse)
-        {
-            fs::directory_iterator itr;
-            fs::detail::directory_iterator_construct(itr, p, directory_options::_detail_no_follow, nullptr, &dit_create_ec);
-            if (BOOST_UNLIKELY(!!dit_create_ec))
-            {
-                if (dit_create_ec == make_error_condition(system::errc::not_a_directory) ||
-                    dit_create_ec == make_error_condition(system::errc::too_many_symbolic_link_levels))
-                {
-                    continue;
-                }
-
-                if (!ec)
-                    BOOST_FILESYSTEM_THROW(filesystem_error("boost::filesystem::remove_all", p, dit_create_ec));
-
-                *ec = dit_create_ec;
-                return static_cast< uintmax_t >(-1);
-            }
-
-            const fs::directory_iterator end_dit;
-            while (itr != end_dit)
-            {
-                count += fs::detail::remove_all_nt5_impl(itr->path(), ec);
-                if (ec && *ec)
-                    return static_cast< uintmax_t >(-1);
-
-                fs::detail::directory_iterator_increment(itr, ec);
-                if (ec && *ec)
-                    return static_cast< uintmax_t >(-1);
-            }
-        }
-
-        bool removed = fs::detail::remove_nt5_impl(p, attrs, ec);
-        if (ec && *ec)
-            return static_cast< uintmax_t >(-1);
-
-        count += removed;
-        return count;
-    }
-
-    if (!ec)
-        BOOST_FILESYSTEM_THROW(filesystem_error("boost::filesystem::remove_all: path cannot be opened as a directory", p, dit_create_ec));
-
-    *ec = dit_create_ec;
-    return static_cast< uintmax_t >(-1);
-}
-
 //! remove_all() implementation
 inline uintmax_t remove_all_impl(path const& p, error_code* ec)
 {
-    remove_impl_type impl = fs::detail::atomic_load_relaxed(g_remove_impl_type);
-    if (BOOST_LIKELY(impl != remove_nt5))
+    unique_handle h(create_file_handle(
+        p,
+        FILE_LIST_DIRECTORY | DELETE | FILE_READ_ATTRIBUTES | FILE_READ_EA | FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA | SYNCHRONIZE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT));
+
+    if (BOOST_UNLIKELY(!h))
     {
-        unique_handle h(create_file_handle(
-            p,
-            FILE_LIST_DIRECTORY | DELETE | FILE_READ_ATTRIBUTES | FILE_READ_EA | FILE_WRITE_ATTRIBUTES | FILE_WRITE_EA | SYNCHRONIZE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-            nullptr,
-            OPEN_EXISTING,
-            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT));
+        DWORD err = ::GetLastError();
+        if (not_found_error(err))
+            return 0u;
 
-        if (BOOST_UNLIKELY(!h))
-        {
-            DWORD err = ::GetLastError();
-            if (not_found_error(err))
-                return 0u;
-
-            emit_error(err, p, ec, "boost::filesystem::remove_all");
-            return static_cast< uintmax_t >(-1);
-        }
-
-        return fs::detail::remove_all_nt6_by_handle(h.get(), p, ec);
+        emit_error(err, p, ec, "boost::filesystem::remove_all");
+        return static_cast< uintmax_t >(-1);
     }
 
-    return fs::detail::remove_all_nt5_impl(p, ec);
+    return fs::detail::remove_all_by_handle(h.get(), p, ec);
 }
 
 inline BOOL resize_file_impl(const wchar_t* p, uintmax_t size)
@@ -3174,12 +2963,18 @@ bool copy_file(path const& from, path const& to, copy_options options, error_cod
         // O_TRUNC is not set if copy_options::update_existing is set and an existing file was opened.
         // We need to check the last write times.
 #if defined(BOOST_FILESYSTEM_USE_STATX)
-        if (from_stat.stx_mtime.tv_sec < to_stat.stx_mtime.tv_sec || (from_stat.stx_mtime.tv_sec == to_stat.stx_mtime.tv_sec && from_stat.stx_mtime.tv_nsec <= to_stat.stx_mtime.tv_nsec))
+        if (from_stat.stx_mtime.tv_sec < to_stat.stx_mtime.tv_sec ||
+            (from_stat.stx_mtime.tv_sec == to_stat.stx_mtime.tv_sec && from_stat.stx_mtime.tv_nsec <= to_stat.stx_mtime.tv_nsec))
+        {
             return false;
+        }
 #elif defined(BOOST_FILESYSTEM_STAT_ST_MTIMENSEC)
         // Modify time is available with nanosecond precision.
-        if (from_stat.st_mtime < to_stat.st_mtime || (from_stat.st_mtime == to_stat.st_mtime && from_stat.BOOST_FILESYSTEM_STAT_ST_MTIMENSEC <= to_stat.BOOST_FILESYSTEM_STAT_ST_MTIMENSEC))
+        if (from_stat.st_mtime < to_stat.st_mtime ||
+            (from_stat.st_mtime == to_stat.st_mtime && from_stat.BOOST_FILESYSTEM_STAT_ST_MTIMENSEC <= to_stat.BOOST_FILESYSTEM_STAT_ST_MTIMENSEC))
+        {
             return false;
+        }
 #else
         if (from_stat.st_mtime <= to_stat.st_mtime)
             return false;
@@ -3524,14 +3319,7 @@ void create_directory_symlink(path const& to, path const& from, system::error_co
         emit_error(err, to, from, ec, "boost::filesystem::create_directory_symlink");
     }
 #else
-    // see if actually supported by Windows runtime dll
-    if (!create_symbolic_link_api)
-    {
-        emit_error(BOOST_ERROR_NOT_SUPPORTED, to, from, ec, "boost::filesystem::create_directory_symlink");
-        return;
-    }
-
-    if (!create_symbolic_link_api(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
+    if (!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
     {
         emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_directory_symlink");
     }
@@ -3552,15 +3340,7 @@ void create_hard_link(path const& to, path const& from, error_code* ec)
         emit_error(err, to, from, ec, "boost::filesystem::create_hard_link");
     }
 #else
-    // see if actually supported by Windows runtime dll
-    CreateHardLinkW_t* chl_api = filesystem::detail::atomic_load_relaxed(create_hard_link_api);
-    if (BOOST_UNLIKELY(!chl_api))
-    {
-        emit_error(BOOST_ERROR_NOT_SUPPORTED, to, from, ec, "boost::filesystem::create_hard_link");
-        return;
-    }
-
-    if (BOOST_UNLIKELY(!chl_api(from.c_str(), to.c_str(), nullptr)))
+    if (BOOST_UNLIKELY(!::CreateHardLinkW(from.c_str(), to.c_str(), nullptr)))
     {
         emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_hard_link");
     }
@@ -3581,15 +3361,7 @@ void create_symlink(path const& to, path const& from, error_code* ec)
         emit_error(err, to, from, ec, "boost::filesystem::create_symlink");
     }
 #else
-    // see if actually supported by Windows runtime dll
-    CreateSymbolicLinkW_t* csl_api = filesystem::detail::atomic_load_relaxed(create_symbolic_link_api);
-    if (BOOST_UNLIKELY(!csl_api))
-    {
-        emit_error(BOOST_ERROR_NOT_SUPPORTED, to, from, ec, "boost::filesystem::create_symlink");
-        return;
-    }
-
-    if (BOOST_UNLIKELY(!csl_api(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)))
+    if (BOOST_UNLIKELY(!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)))
     {
         emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_symlink");
     }
