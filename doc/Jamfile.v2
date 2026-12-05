@@ -105,6 +105,15 @@ doxygen file_status_reference
         <xsl:param>"boost.doxygen.refid=file_status"
     ;
 
+doxygen cached_file_identity_reference
+    :
+        ../../../boost/filesystem/cached_file_identity.hpp
+    :
+        $(doxygen_params)
+        <xsl:param>"boost.doxygen.reftitle=Cached File Identity"
+        <xsl:param>"boost.doxygen.refid=cached_file_identity"
+    ;
+
 doxygen exception_reference
     :
         ../../../boost/filesystem/exception.hpp
@@ -132,6 +141,7 @@ xml filesystem_doc
         <dependency>operations_reference
         <dependency>directory_reference
         <dependency>file_status_reference
+        <dependency>cached_file_identity_reference
         <dependency>exception_reference
         <dependency>io_reference
     ;

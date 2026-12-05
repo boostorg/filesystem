@@ -1346,6 +1346,7 @@ as if by the ISO/IEC 9945 [@http://www.opengroup.org/onlinepubs/000095399/basede
 [xinclude operations_reference.xml]
 [xinclude directory_reference.xml]
 [xinclude file_status_reference.xml]
+[xinclude cached_file_identity_reference.xml]
 
 [endsect]
 

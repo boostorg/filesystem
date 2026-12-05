@@ -91,6 +91,8 @@ run operations_test.cpp : : : <link>static <define>BOOST_FILESYSTEM_VERSION=4 : 
 run operations_test.cpp : : : <link>shared <define>BOOST_FILESYSTEM_VERSION=3 : operations_test_v3 ;
 run operations_unit_test.cpp : $(HERE) : : <link>shared <define>BOOST_FILESYSTEM_VERSION=4 <test-info>always_show_run_output ;
 run copy_test.cpp : : : <define>BOOST_FILESYSTEM_VERSION=4 <library>/boost/throw_exception//boost_throw_exception <library>/boost/exception//boost_exception ;
+run cached_file_identity_test.cpp : : : <link>shared <define>BOOST_FILESYSTEM_VERSION=4 <test-info>always_show_run_output ;
+run cached_file_identity_test.cpp : : : <link>static <define>BOOST_FILESYSTEM_VERSION=4 : cached_file_identity_test_static ;
 compile-fail cf_path_nullptr_test.cpp ;
 compile path_iter_ctor_overload_test.cpp ;
 compile path_operator_ambiguity.cpp : <toolset>gcc:<warnings-as-errors>on ;

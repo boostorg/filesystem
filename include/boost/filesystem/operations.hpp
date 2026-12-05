@@ -19,6 +19,7 @@
 #include <boost/filesystem/config.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/file_status.hpp>
+#include <boost/filesystem/cached_file_identity.hpp>
 
 #include <boost/detail/bitmask.hpp>
 #include <boost/system/error_code.hpp>
@@ -92,6 +93,10 @@ BOOST_FILESYSTEM_DECL
 file_status status(path const& p, system::error_code* ec = nullptr);
 BOOST_FILESYSTEM_DECL
 file_status symlink_status(path const& p, system::error_code* ec = nullptr);
+BOOST_FILESYSTEM_DECL
+cached_file_identity file_identity(path const& p, system::error_code* ec = nullptr);
+BOOST_FILESYSTEM_DECL
+cached_file_identity symlink_file_identity(path const& p, system::error_code* ec = nullptr);
 BOOST_FILESYSTEM_DECL
 bool is_empty(path const& p, system::error_code* ec = nullptr);
 BOOST_FILESYSTEM_DECL
@@ -1638,6 +1643,67 @@ inline space_info space(path const& p, system::error_code& ec) noexcept
 inline space_info space(path const& p)
 {
     return detail::space(p);
+}
+
+/*!
+ * \brief Returns the identity of the file identified by `p`, following symbolic link resolution.
+ *
+ * \effects
+ * Determines the identity of the file `p` resolves to, as if by the `st_dev` and `st_ino` values of the ISO/IEC 9945
+ * [`stat`](http://www.opengroup.org/onlinepubs/000095399/basedefs/sys/stat.h.html) structure, obtained as if by
+ * [`stat()`](http://www.opengroup.org/onlinepubs/000095399/functions/stat.html).
+ *
+ * \note On Windows, the identity is determined by the `dwVolumeSerialNumber`, `nFileIndexHigh` and `nFileIndexLow`
+ *       values obtained by `GetFileInformationByHandle()`, as by `equivalent()`. Unlike `equivalent()`, the file size
+ *       and last write time are not part of the identity.
+ *
+ * \remark On Windows, the identity keeps the file open. See `cached_file_identity`.
+ *
+ * \param p Path to the file to obtain the identity of.
+ * \param ec The error code to set on failure.
+ *
+ * \returns The identity of the file `p` resolves to. If an error occurs, the overload taking `ec` returns
+ *          a default-constructed `cached_file_identity`.
+ *
+ * \sa \ref symlink_file_identity, \ref equivalent.
+ */
+inline cached_file_identity file_identity(path const& p, system::error_code& ec) noexcept
+{
+    return detail::file_identity(p, &ec);
+}
+
+/*! \overload */
+inline cached_file_identity file_identity(path const& p)
+{
+    return detail::file_identity(p);
+}
+
+/*!
+ * \brief Returns the identity of the file identified by `p`, without following symbolic link resolution.
+ *
+ * \effects
+ * Same as `file_identity(p, ec)`, except that if `p` resolves to a symbolic link, the identity of the symbolic link
+ * itself is determined, as if by ISO/IEC 9945 [`lstat()`](https://pubs.opengroup.org/onlinepubs/000095399/functions/lstat.html).
+ *
+ * \note On Windows, if `p` resolves to a reparse point, the identity of the reparse point itself is determined.
+ *
+ * \param p Path to the file to obtain the identity of.
+ * \param ec The error code to set on failure.
+ *
+ * \returns The identity of the file identified by `p`. If an error occurs, the overload taking `ec` returns
+ *          a default-constructed `cached_file_identity`.
+ *
+ * \sa \ref file_identity.
+ */
+inline cached_file_identity symlink_file_identity(path const& p, system::error_code& ec) noexcept
+{
+    return detail::symlink_file_identity(p, &ec);
+}
+
+/*! \overload */
+inline cached_file_identity symlink_file_identity(path const& p)
+{
+    return detail::symlink_file_identity(p);
 }
 
 #if !defined(BOOST_FILESYSTEM_DOXYGEN)
