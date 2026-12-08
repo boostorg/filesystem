@@ -18,5 +18,6 @@
 #include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/file_status.hpp>
+#include <boost/filesystem/cached_file_identity.hpp>
 
 #endif // BOOST_FILESYSTEM_FILESYSTEM_HPP

@@ -3900,6 +3900,133 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
 #endif
 }
 
+//! Provides access to the internals of \c cached_file_identity
+struct cached_file_identity_access
+{
+    static cached_file_identity make(uint64_t device, uint64_t file_id) noexcept
+    {
+        cached_file_identity id;
+        id.m_device = device;
+        id.m_file_id = file_id;
+        return id;
+    }
+
+#if defined(BOOST_FILESYSTEM_WINDOWS_API)
+    static cached_file_identity make(uint64_t device, uint64_t file_id, boost::shared_ptr< void >&& handle) noexcept
+    {
+        cached_file_identity id = make(device, file_id);
+        id.m_handle = static_cast< boost::shared_ptr< void >&& >(handle);
+        return id;
+    }
+#endif
+};
+
+namespace {
+
+#if defined(BOOST_FILESYSTEM_WINDOWS_API)
+
+//! Closes the file kept open by \c cached_file_identity
+void close_cached_file_identity_handle(void* h) noexcept
+{
+    ::CloseHandle(static_cast< HANDLE >(h));
+}
+
+#endif // defined(BOOST_FILESYSTEM_WINDOWS_API)
+
+//! Obtains the identity of the file, optionally following the symlink the path resolves to
+cached_file_identity file_identity_impl(path const& p, bool follow_symlink, system::error_code* ec, const char* func_name)
+{
+    if (ec)
+        ec->clear();
+
+#if defined(BOOST_FILESYSTEM_POSIX_API)
+
+#if defined(BOOST_FILESYSTEM_USE_STATX)
+    struct ::statx stx;
+    if (BOOST_UNLIKELY(invoke_statx(AT_FDCWD, p.c_str(), follow_symlink ? AT_NO_AUTOMOUNT : (AT_NO_AUTOMOUNT | AT_SYMLINK_NOFOLLOW), STATX_INO, &stx) < 0))
+    {
+        emit_error(errno, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    if (BOOST_UNLIKELY((stx.stx_mask & STATX_INO) != STATX_INO))
+    {
+        emit_error(BOOST_ERROR_NOT_SUPPORTED, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    return cached_file_identity_access::make((static_cast< uint64_t >(stx.stx_dev_major) << 32u) | stx.stx_dev_minor, stx.stx_ino);
+#else
+    struct ::stat st;
+    if (BOOST_UNLIKELY((follow_symlink ? ::stat(p.c_str(), &st) : ::lstat(p.c_str(), &st)) < 0))
+    {
+        emit_error(errno, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    return cached_file_identity_access::make(static_cast< uint64_t >(st.st_dev), static_cast< uint64_t >(st.st_ino));
+#endif
+
+#else // defined(BOOST_FILESYSTEM_POSIX_API)
+
+    unique_handle h(create_file_handle(
+        p,
+        FILE_READ_ATTRIBUTES,
+        FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        follow_symlink ? FILE_FLAG_BACKUP_SEMANTICS : (FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)));
+    if (BOOST_UNLIKELY(!h))
+    {
+        emit_error(BOOST_ERRNO, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    BY_HANDLE_FILE_INFORMATION info;
+    if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h.get(), &info)))
+    {
+        emit_error(BOOST_ERRNO, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    // File identifiers are only guaranteed to be unique while the file is open (https://github.com/microsoft/STL/issues/3571)
+    boost::shared_ptr< void > handle;
+    HANDLE const raw_handle = h.get();
+    h.release();
+    try
+    {
+        // If allocation fails, the deleter closes the handle
+        handle.reset(raw_handle, &close_cached_file_identity_handle);
+    }
+    catch (std::bad_alloc&)
+    {
+        if (!ec)
+            throw;
+
+        emit_error(ERROR_NOT_ENOUGH_MEMORY, p, ec, func_name);
+        return cached_file_identity();
+    }
+
+    return cached_file_identity_access::make(info.dwVolumeSerialNumber, (static_cast< uint64_t >(info.nFileIndexHigh) << 32u) | info.nFileIndexLow,
+        static_cast< boost::shared_ptr< void >&& >(handle));
+
+#endif // defined(BOOST_FILESYSTEM_POSIX_API)
+}
+
+} // namespace
+
+BOOST_FILESYSTEM_DECL
+cached_file_identity file_identity(path const& p, system::error_code* ec)
+{
+    return file_identity_impl(p, true, ec, "boost::filesystem::file_identity");
+}
+
+BOOST_FILESYSTEM_DECL
+cached_file_identity symlink_file_identity(path const& p, system::error_code* ec)
+{
+    return file_identity_impl(p, false, ec, "boost::filesystem::symlink_file_identity");
+}
+
 BOOST_FILESYSTEM_DECL
 uintmax_t file_size(path const& p, error_code* ec)
 {
