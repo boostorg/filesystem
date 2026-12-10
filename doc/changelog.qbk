@@ -11,6 +11,8 @@
 [heading 1.94.0]
 
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.
+* On Windows, use a more robust way to query environment variables in `temp_directory_path` to avoid attempting to use garbage paths if another thread
+  is concurrently modifying one of the environment variables used by `temp_directory_path`.
 
 [heading 1.93.0]
 
