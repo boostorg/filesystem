@@ -214,24 +214,36 @@ project
     ;
 
 SOURCES =
-    codecvt_error_category
-    exception
-    directory
-    operations
-    path
-    path_traits
-    portability
-    unique_path
-    utf8_codecvt_facet
+    codecvt_error_category.cpp
+    exception.cpp
+    directory.cpp
+    operations.cpp
+    path.cpp
+    path_traits.cpp
+    portability.cpp
+    unique_path.cpp
+    utf8_codecvt_facet.cpp
     ;
 
 rule select-platform-specific-sources ( properties * )
 {
     local result ;
 
-    if <target-os>windows in $(properties) && ! [ has-config-flag BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET : $(properties) ]
+    if <target-os>windows in $(properties)
     {
-        result += <source>windows_file_codecvt.cpp ;
+        if ! [ has-config-flag BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET : $(properties) ]
+        {
+            result += <source>windows/codecvt_facet.cpp ;
+        }
+        result += <source>windows/directory.cpp
+                  <source>windows/operations.cpp
+                  <source>windows/unique_path.cpp ;
+    }
+    else
+    {
+        result += <source>posix/directory.cpp
+                  <source>posix/operations.cpp
+                  <source>posix/unique_path.cpp ;
     }
 
     return $(result) ;
@@ -239,7 +251,7 @@ rule select-platform-specific-sources ( properties * )
 
 lib boost_filesystem
     : ## sources ##
-      $(SOURCES).cpp
+      $(SOURCES)
     : ## requirements ##
       <define>BOOST_FILESYSTEM_SOURCE
       <conditional>@select-platform-specific-sources

@@ -99,6 +99,17 @@ void recursive_directory_iterator_increment(recursive_directory_iterator& it, sy
 BOOST_FILESYSTEM_DECL
 void recursive_directory_iterator_pop(recursive_directory_iterator& it, system::error_code* ec);
 
+//! Result of the recursive directory iterator push_directory operation
+enum class push_directory_result : unsigned int
+{
+    directory_not_pushed,
+    directory_pushed,
+    keep_depth
+};
+
+//! Attempts to descend into a directory
+push_directory_result recursive_directory_iterator_push_directory(recur_dir_itr_imp* imp, system::error_code& ec);
+
 enum class directory_entry_update_mask : unsigned int
 {
     none = 0u,
@@ -154,8 +165,7 @@ class directory_entry
     friend BOOST_FILESYSTEM_DECL
     void detail::directory_iterator_increment(directory_iterator& it, system::error_code* ec);
 
-    friend BOOST_FILESYSTEM_DECL
-    void detail::recursive_directory_iterator_increment(recursive_directory_iterator& it, system::error_code* ec);
+    friend detail::push_directory_result detail::recursive_directory_iterator_push_directory(detail::recur_dir_itr_imp* imp, system::error_code& ec);
 #endif // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 public:
@@ -1458,6 +1468,7 @@ class directory_iterator :
     friend BOOST_FILESYSTEM_DECL void detail::directory_iterator_increment(directory_iterator& it, system::error_code* ec);
 
     friend BOOST_FILESYSTEM_DECL void detail::recursive_directory_iterator_increment(recursive_directory_iterator& it, system::error_code* ec);
+    friend detail::push_directory_result detail::recursive_directory_iterator_push_directory(detail::recur_dir_itr_imp* imp, system::error_code& ec);
 #endif // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 public:

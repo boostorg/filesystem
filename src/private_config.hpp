@@ -1,6 +1,6 @@
 //  private_config.hpp  ----------------------------------------------------------------//
 
-//  Copyright 2021 Andrey Semashev
+//  Copyright 2021-2026 Andrey Semashev
 
 //  Distributed under the Boost Software License, Version 1.0.
 //  See http://www.boost.org/LICENSE_1_0.txt
@@ -70,5 +70,8 @@ typedef void (*init_func_ptr_t)();
 #define BOOST_FILESYSTEM_NO_ATTRIBUTE_RETAIN
 #define BOOST_FILESYSTEM_ATTRIBUTE_RETAIN
 #endif
+
+// Size of a small buffer for a path that can be placed on stack, in character code units
+#define BOOST_FILESYSTEM_SMALL_PATH_SIZE 1024u
 
 #endif // BOOST_FILESYSTEM_SRC_PRIVATE_CONFIG_HPP_

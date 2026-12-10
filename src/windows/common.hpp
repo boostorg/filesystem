@@ -1,4 +1,4 @@
-//  windows_tools.hpp  -----------------------------------------------------------------//
+//  common.hpp  ------------------------------------------------------------------------//
 
 //  Copyright 2001 Dietmar Kuehl
 //  Copyright 2002-2009, 2014 Beman Dawes
@@ -11,17 +11,23 @@
 
 //--------------------------------------------------------------------------------------//
 
-#ifndef BOOST_FILESYSTEM_SRC_WINDOWS_TOOLS_HPP_
-#define BOOST_FILESYSTEM_SRC_WINDOWS_TOOLS_HPP_
+#ifndef BOOST_FILESYSTEM_SRC_WINDOWS_COMMON_HPP_
+#define BOOST_FILESYSTEM_SRC_WINDOWS_COMMON_HPP_
 
+#include "../platform_config.hpp"
 #include <boost/filesystem/config.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/file_status.hpp>
+#include <boost/filesystem/directory.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/scope/unique_resource.hpp>
 #include <boost/winapi/basic_types.hpp> // NTSTATUS_
 
+#include <cstddef>
+
 #include <windows.h>
+
+#include "../error_handling.hpp"
 
 #include <boost/filesystem/detail/header.hpp> // must be the last #include
 
@@ -266,10 +272,57 @@ filesystem::file_status symlink_status_impl(path const& p, system::error_code* e
 //! status() implementation
 filesystem::file_status status_impl(path const& p, system::error_code* ec);
 
+//! canonical() implementation
+path canonical_impl(path const& source, system::error_code* ec);
+
+//! Result of the `weakly_canonical_split` function
+struct weakly_canonical_split_result
+{
+    //! Leading part of the path that exists
+    path head;
+    //! Trailing path of the path
+    path tail;
+    //! Indicates whether the trailing part of the path contains dot or dot-dot elements
+    bool tail_has_dots;
+
+    weakly_canonical_split_result() noexcept : tail_has_dots(false) {}
+    explicit weakly_canonical_split_result(path const& source) : head(source), tail_has_dots(false) {}
+};
+
+//! Splits `source` into two parts, the head that exists and the tail
+weakly_canonical_split_result weakly_canonical_split(path const& source, system::error_code* ec);
+
+//! Alignment of the extra data allocated along with the directory iterator implementation
+BOOST_INLINE_VARIABLE BOOST_CONSTEXPR_OR_CONST std::size_t dir_itr_imp_extra_data_alignment = 16u;
+
+//! Closes the directory iterator implementation
+system::error_code dir_itr_close(dir_itr_imp& imp) noexcept;
+
+//! Reads the next directory entry into the directory iterator implementation
+system::error_code dir_itr_increment(dir_itr_imp& imp, path& filename, file_status& sf, file_status& symlink_sf);
+
+//! Creates the directory iterator implementation
+system::error_code dir_itr_create
+(
+    boost::intrusive_ptr< dir_itr_imp >& imp,
+    path const& dir,
+    directory_options opts,
+    directory_iterator_params* params,
+    path& first_filename,
+    file_status& sf,
+    file_status& symlink_sf
+);
+
+//! Tests if the directory is empty. Implemented in directory.cpp.
+bool is_empty_directory(unique_handle&& h, path const& p, system::error_code* ec);
+
+//! Fills the buffer with cryptographically random data obtained from the system
+void system_crypt_random(void* buf, std::size_t len, system::error_code* ec);
+
 } // namespace detail
 } // namespace filesystem
 } // namespace boost
 
 #include <boost/filesystem/detail/footer.hpp>
 
-#endif // BOOST_FILESYSTEM_SRC_WINDOWS_TOOLS_HPP_
+#endif // BOOST_FILESYSTEM_SRC_WINDOWS_COMMON_HPP_
