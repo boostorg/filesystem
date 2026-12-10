@@ -96,9 +96,9 @@ namespace {
 //                        miscellaneous class path helpers                            //
 //------------------------------------------------------------------------------------//
 
-typedef path::value_type value_type;
-typedef path::string_type string_type;
-typedef string_type::size_type size_type;
+using value_type = path::value_type;
+using string_type = path::string_type;
+using size_type = string_type::size_type;
 
 #ifdef BOOST_FILESYSTEM_WINDOWS_API
 

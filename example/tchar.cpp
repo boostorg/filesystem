@@ -14,7 +14,7 @@
 
 namespace fs = boost::filesystem;
 
-typedef std::basic_string< TCHAR > tstring;
+using tstring = std::basic_string< TCHAR >;
 
 void func(fs::path const& p)
 {

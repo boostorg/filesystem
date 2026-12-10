@@ -178,16 +178,16 @@ template< typename String >
 class basic_custom_string
 {
 public:
-    typedef String string_type;
-    typedef typename string_type::size_type size_type;
-    typedef typename string_type::difference_type difference_type;
-    typedef typename string_type::value_type value_type;
-    typedef typename string_type::reference reference;
-    typedef typename string_type::const_reference const_reference;
-    typedef typename string_type::pointer pointer;
-    typedef typename string_type::const_pointer const_pointer;
-    typedef typename string_type::iterator iterator;
-    typedef typename string_type::const_iterator const_iterator;
+    using string_type = String;
+    using size_type = typename string_type::size_type;
+    using difference_type = typename string_type::difference_type;
+    using value_type = typename string_type::value_type;
+    using reference = typename string_type::reference;
+    using const_reference = typename string_type::const_reference;
+    using pointer = typename string_type::pointer;
+    using const_pointer = typename string_type::const_pointer;
+    using iterator = typename string_type::iterator;
+    using const_iterator = typename string_type::const_iterator;
 
 private:
     string_type m_str;
@@ -221,10 +221,10 @@ public:
     operator string_type() const { return m_str; }
 };
 
-typedef basic_custom_string< std::string > custom_string;
-typedef basic_custom_string< std::wstring > wcustom_string;
-typedef basic_custom_string< fs::path::string_type > pcustom_string;
-typedef basic_custom_string< boost::container::basic_string< fs::path::value_type > > pcontainer_custom_string;
+using custom_string = basic_custom_string< std::string >;
+using wcustom_string = basic_custom_string< std::wstring >;
+using pcustom_string = basic_custom_string< fs::path::string_type >;
+using pcontainer_custom_string = basic_custom_string< boost::container::basic_string< fs::path::value_type > >;
 
 #if defined(__clang__)
 #pragma clang diagnostic push

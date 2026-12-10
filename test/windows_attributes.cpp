@@ -26,7 +26,7 @@ namespace fs = boost::filesystem;
 
 int cpp_main(int argc, char* argv[])
 {
-    typedef std::map< DWORD, std::string > decode_type;
+    using decode_type = std::map< DWORD, std::string >;
     decode_type table;
 
     table.insert(make_pair< DWORD, std::string >(FILE_ATTRIBUTE_ARCHIVE, "FILE_ATTRIBUTE_ARCHIVE"));
