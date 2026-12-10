@@ -276,6 +276,7 @@ inline std::wstring wgetenv(const wchar_t* name)
     return std::wstring();
 }
 
+//! Checks if the error code indicates a "file not found error"
 inline bool not_found_error(int errval) noexcept
 {
     return errval == ERROR_FILE_NOT_FOUND || errval == ERROR_PATH_NOT_FOUND || errval == ERROR_INVALID_NAME // "tools/jam/src/:sys:stat.h", "//foo"
@@ -1123,7 +1124,7 @@ bool create_directory(path const& p, const path* existing, system::error_code* e
         return true;
 
     //  attempt to create directory failed
-    err_t errval = BOOST_ERRNO; // save reason for failure
+    DWORD errval = ::GetLastError(); // save reason for failure
     system::error_code dummy;
 
     if (is_directory(p, dummy))
@@ -1142,7 +1143,7 @@ void create_directory_symlink(path const& to, path const& from, system::error_co
 
     if (!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
     {
-        emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_directory_symlink");
+        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_directory_symlink");
     }
 }
 
@@ -1154,7 +1155,7 @@ void create_hard_link(path const& to, path const& from, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::CreateHardLinkW(from.c_str(), to.c_str(), nullptr)))
     {
-        emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_hard_link");
+        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_hard_link");
     }
 }
 
@@ -1166,7 +1167,7 @@ void create_symlink(path const& to, path const& from, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)))
     {
-        emit_error(BOOST_ERRNO, to, from, ec, "boost::filesystem::create_symlink");
+        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_symlink");
     }
 }
 
@@ -1183,7 +1184,7 @@ path current_path(system::error_code* ec)
     std::unique_ptr< path::value_type[] > buf(new path::value_type[sz]);
     if (BOOST_UNLIKELY(!::GetCurrentDirectoryW(sz, buf.get())))
     {
-        emit_error(BOOST_ERRNO, ec, "boost::filesystem::current_path");
+        emit_error(::GetLastError(), ec, "boost::filesystem::current_path");
         return path();
     }
 
@@ -1198,7 +1199,7 @@ void current_path(path const& p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::SetCurrentDirectoryW(p.c_str())))
     {
-        emit_error(BOOST_ERRNO, p, ec, "boost::filesystem::current_path");
+        emit_error(::GetLastError(), p, ec, "boost::filesystem::current_path");
     }
 }
 
@@ -1240,7 +1241,7 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
         // if one is invalid and the other isn't, then they aren't equivalent,
         // but if both are invalid then it is an error
         if (!h1 && !h2)
-            emit_error(BOOST_ERRNO, p1, p2, ec, "boost::filesystem::equivalent");
+            emit_error(::GetLastError(), p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
 
@@ -1248,10 +1249,10 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
 
     BY_HANDLE_FILE_INFORMATION info1, info2;
 
-    if (error(!::GetFileInformationByHandle(h1.get(), &info1) ? BOOST_ERRNO : 0, p1, p2, ec, "boost::filesystem::equivalent"))
+    if (error(!::GetFileInformationByHandle(h1.get(), &info1) ? ::GetLastError() : 0, p1, p2, ec, "boost::filesystem::equivalent"))
         return false;
 
-    if (error(!::GetFileInformationByHandle(h2.get(), &info2) ? BOOST_ERRNO : 0, p1, p2, ec, "boost::filesystem::equivalent"))
+    if (error(!::GetFileInformationByHandle(h2.get(), &info2) ? ::GetLastError() : 0, p1, p2, ec, "boost::filesystem::equivalent"))
         return false;
 
     // In theory, volume serial numbers are sufficient to distinguish between
@@ -1292,7 +1293,7 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
     if (BOOST_UNLIKELY(!h1))
     {
     fail_errno:
-        err_t err = BOOST_ERRNO;
+        DWORD err = ::GetLastError();
         emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
@@ -1347,7 +1348,7 @@ uintmax_t file_size(path const& p, system::error_code* ec)
     if (BOOST_UNLIKELY(!h))
     {
     fail_errno:
-        err = BOOST_ERRNO;
+        err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::file_size");
         return static_cast< uintmax_t >(-1);
@@ -1383,7 +1384,7 @@ uintmax_t hard_link_count(path const& p, system::error_code* ec)
     if (BOOST_UNLIKELY(!h))
     {
     fail_errno:
-        emit_error(BOOST_ERRNO, p, ec, "boost::filesystem::hard_link_count");
+        emit_error(::GetLastError(), p, ec, "boost::filesystem::hard_link_count");
         return static_cast< uintmax_t >(-1);
     }
 
@@ -1412,7 +1413,7 @@ bool is_empty(path const& p, system::error_code* ec)
     if (BOOST_UNLIKELY(!h))
     {
     fail_errno:
-        const DWORD err = BOOST_ERRNO;
+        const DWORD err = ::GetLastError();
         emit_error(err, p, ec, "boost::filesystem::is_empty");
         return false;
     }
@@ -1446,7 +1447,7 @@ std::time_t creation_time(path const& p, system::error_code* ec)
     if (BOOST_UNLIKELY(!hw))
     {
     fail_errno:
-        err = BOOST_ERRNO;
+        err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::creation_time");
         return (std::numeric_limits< std::time_t >::min)();
@@ -1485,7 +1486,7 @@ std::time_t last_write_time(path const& p, system::error_code* ec)
     if (BOOST_UNLIKELY(!hw))
     {
     fail_errno:
-        err = BOOST_ERRNO;
+        err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return (std::numeric_limits< std::time_t >::min)();
@@ -1521,7 +1522,7 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
     if (BOOST_UNLIKELY(!hw))
     {
     fail_errno:
-        err = BOOST_ERRNO;
+        err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return;
@@ -1554,7 +1555,7 @@ void permissions(path const& p, perms prms, system::error_code* ec)
     DWORD attr = ::GetFileAttributesW(p.c_str());
     if (BOOST_UNLIKELY(attr == 0u))
     {
-        emit_error(BOOST_ERRNO, p, ec, "boost::filesystem::permissions");
+        emit_error(::GetLastError(), p, ec, "boost::filesystem::permissions");
         return;
     }
 
@@ -1569,7 +1570,7 @@ void permissions(path const& p, perms prms, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::SetFileAttributesW(p.c_str(), attr)))
     {
-        emit_error(BOOST_ERRNO, p, ec, "boost::filesystem::permissions");
+        emit_error(::GetLastError(), p, ec, "boost::filesystem::permissions");
     }
 }
 
@@ -1698,7 +1699,7 @@ void rename(path const& old_p, path const& new_p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::MoveFileExW(old_p.c_str(), new_p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)))
     {
-        emit_error(BOOST_ERRNO, old_p, new_p, ec, "boost::filesystem::rename");
+        emit_error(::GetLastError(), old_p, new_p, ec, "boost::filesystem::rename");
     }
 }
 
