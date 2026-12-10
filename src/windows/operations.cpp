@@ -1840,7 +1840,7 @@ path temp_directory_path(system::error_code* ec)
         {
         getwindir_error:
             DWORD errval = ::GetLastError();
-            error(errval, ec, "boost::filesystem::temp_directory_path");
+            emit_error(errval, ec, "boost::filesystem::temp_directory_path");
             return path();
         }
 
