@@ -157,7 +157,7 @@ inline fs::path canonicalize_root_path(fs::path const& p)
 #define CHECK_EXCEPTION(Functor, Expect) throws_fs_error(Functor, Expect, __LINE__)
 
 namespace {
-typedef int errno_t;
+using errno_t = int;
 std::string platform(BOOST_PLATFORM);
 bool report_throws = false;
 bool cleanup = true;
@@ -556,7 +556,7 @@ void directory_iterator_tests()
     // test the basic operation of directory_iterators, and test that
     // stepping one iterator doesn't affect a different iterator.
     {
-        typedef std::vector< fs::directory_entry > vec_type;
+        using vec_type = std::vector< fs::directory_entry >;
         vec_type vec;
 
         fs::directory_iterator it1(dir);

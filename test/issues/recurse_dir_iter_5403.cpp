@@ -33,7 +33,8 @@ using std::cout;
 using std::endl;
 
 namespace {
-typedef int errno_t;
+
+using errno_t = int;
 std::string platform(BOOST_PLATFORM);
 bool report_throws = false;
 bool cleanup = true;

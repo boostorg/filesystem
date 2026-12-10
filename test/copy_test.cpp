@@ -73,7 +73,7 @@ fs::path create_tree()
     return root_dir;
 }
 
-typedef std::set< fs::path > directory_tree;
+using directory_tree = std::set< fs::path >;
 
 directory_tree collect_directory_tree(fs::path const& root_dir)
 {

@@ -2308,7 +2308,7 @@ inline recursive_directory_iterator range_end(recursive_directory_iterator const
 template< >
 struct range_mutable_iterator< boost::filesystem::recursive_directory_iterator, void >
 {
-    typedef boost::filesystem::recursive_directory_iterator type;
+    using type = boost::filesystem::recursive_directory_iterator;
 };
 
 /*!
@@ -2322,7 +2322,7 @@ struct range_mutable_iterator< boost::filesystem::recursive_directory_iterator, 
 template< >
 struct range_const_iterator< boost::filesystem::recursive_directory_iterator, void >
 {
-    typedef boost::filesystem::recursive_directory_iterator type;
+    using type = boost::filesystem::recursive_directory_iterator;
 };
 
 } // namespace boost
