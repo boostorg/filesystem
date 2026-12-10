@@ -264,16 +264,27 @@ const winapi_func_ptrs_initializer winapi_func_ptrs_init;
 
 inline std::wstring wgetenv(const wchar_t* name)
 {
-    // use a separate buffer since C++03 basic_string is not required to be contiguous
-    const DWORD size = ::GetEnvironmentVariableW(name, nullptr, 0);
-    if (size > 0)
+    // Note: environment is inherently volatile, as different threads may modify environment variables concurrently with
+    // Boost.Filesystem trying to read them. GetEnvironmentVariableW itself is thread-safe, but calling it multiple times
+    // may return different values each time, if another thread sets a new value between the calls. We have to use a loop
+    // to ensure we actually obtain the value instead of getting just the required size of the buffer for the value.
+    std::wstring result;
+    while (true)
     {
-        std::unique_ptr< wchar_t[] > buf(new wchar_t[size]);
-        if (BOOST_LIKELY(::GetEnvironmentVariableW(name, buf.get(), size) > 0))
-            return std::wstring(buf.get());
+        const DWORD size = ::GetEnvironmentVariableW(name, &result[0], static_cast< DWORD >(result.size())); // note: result[0] is valid for an empty string
+        if (size == 0u)
+            return std::wstring();
+
+        // Upon success, GetEnvironmentVariableW returns length not including the terminating zero, which it also writes
+        // and which we should remove since std::wstring has its own.
+        const bool done = size < result.size();
+        result.resize(size);
+
+        if (done)
+            break;
     }
 
-    return std::wstring();
+    return result;
 }
 
 //! Checks if the error code indicates a "file not found error"
