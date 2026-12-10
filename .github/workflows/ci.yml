@@ -899,12 +899,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - sys: MINGW32
+          - sys: UCRT64
             toolset: gcc
             cxxstd: '11,17,20,23'
             cmake_generator: "Ninja"
-          - sys: MINGW64
-            toolset: gcc
+          - sys: CLANG64
+            toolset: clang
             cxxstd: '11,17,20,23'
             cmake_generator: "Ninja"
 
@@ -918,7 +918,7 @@ jobs:
           msystem: ${{matrix.sys}}
           update: true
           install: git python
-          pacboy: gcc:p cmake:p ninja:p
+          pacboy: ${{matrix.toolset}}:p cmake:p ninja:p
 
       - name: Setup Boost
         run: |
