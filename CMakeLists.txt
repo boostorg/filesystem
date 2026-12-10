@@ -70,8 +70,22 @@ set(BOOST_FILESYSTEM_SOURCES
     src/unique_path.cpp
     src/utf8_codecvt_facet.cpp
 )
-if((WIN32 OR CYGWIN) AND NOT BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET)
-    list(APPEND BOOST_FILESYSTEM_SOURCES src/windows_file_codecvt.cpp)
+if(WIN32 AND NOT CYGWIN)
+    list(APPEND BOOST_FILESYSTEM_SOURCES
+        src/windows/directory.cpp
+        src/windows/operations.cpp
+        src/windows/unique_path.cpp
+    )
+
+    if(NOT BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET)
+        list(APPEND BOOST_FILESYSTEM_SOURCES src/windows/codecvt_facet.cpp)
+    endif()
+else()
+    list(APPEND BOOST_FILESYSTEM_SOURCES
+        src/posix/directory.cpp
+        src/posix/operations.cpp
+        src/posix/unique_path.cpp
+    )
 endif()
 
 add_library(boost_filesystem ${BOOST_FILESYSTEM_SOURCES})

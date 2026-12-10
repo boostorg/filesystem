@@ -25,7 +25,7 @@
 #include <cstdlib> // std::atexit
 
 #ifdef BOOST_FILESYSTEM_WINDOWS_API
-#include "windows_tools.hpp"
+#include "windows/common.hpp"
 #endif
 
 #if !defined(BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET) && \
@@ -68,7 +68,7 @@
 #if defined(BOOST_FILESYSTEM_USE_UTF8_CODECVT_FACET)
 #include <boost/filesystem/detail/utf8_codecvt_facet.hpp>
 #elif defined(BOOST_FILESYSTEM_WINDOWS_API)
-#include "windows_file_codecvt.hpp"
+#include "windows/codecvt_facet.hpp"
 #endif
 
 #ifdef BOOST_FILESYSTEM_DEBUG
@@ -1534,7 +1534,7 @@ std::locale default_locale()
     return std::locale(global_loc, new boost::filesystem::detail::utf8_codecvt_facet());
 #elif defined(BOOST_FILESYSTEM_WINDOWS_API)
     std::locale global_loc = std::locale();
-    return std::locale(global_loc, new boost::filesystem::detail::windows_file_codecvt());
+    return std::locale(global_loc, new boost::filesystem::detail::windows_codecvt_facet());
 #else // Other POSIX
     // ISO C calls std::locale("") "the locale-specific native environment", and this
     // locale is the default for many POSIX-based operating systems such as Linux.

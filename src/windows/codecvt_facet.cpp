@@ -1,4 +1,4 @@
-//  filesystem windows_file_codecvt.cpp  -----------------------------------------//
+//  filesystem windows/codecvt_facet.cpp  --------------------------------------------//
 
 //  Copyright Beman Dawes 2009
 
@@ -7,15 +7,12 @@
 
 //  Library home page: http://www.boost.org/libs/filesystem
 
-//--------------------------------------------------------------------------------------//
+//------------------------------------------------------------------------------------//
 
-#include "platform_config.hpp"
+#include "../platform_config.hpp"
 
 #include <cwchar> // for mbstate_t
-
-#ifdef BOOST_FILESYSTEM_WINDOWS_API
-
-#include "windows_file_codecvt.hpp"
+#include "codecvt_facet.hpp"
 
 #include <windows.h>
 
@@ -25,7 +22,7 @@ namespace boost {
 namespace filesystem {
 namespace detail {
 
-std::codecvt_base::result windows_file_codecvt::do_in(
+std::codecvt_base::result windows_codecvt_facet::do_in(
     std::mbstate_t&,
     const char* from, const char* from_end, const char*& from_next,
     wchar_t* to, wchar_t* to_end, wchar_t*& to_next) const
@@ -44,7 +41,7 @@ std::codecvt_base::result windows_file_codecvt::do_in(
     return ok;
 }
 
-std::codecvt_base::result windows_file_codecvt::do_out(
+std::codecvt_base::result windows_codecvt_facet::do_out(
     std::mbstate_t&,
     const wchar_t* from, const wchar_t* from_end, const wchar_t*& from_next,
     char* to, char* to_end, char*& to_next) const
@@ -68,5 +65,3 @@ std::codecvt_base::result windows_file_codecvt::do_out(
 } // namespace boost
 
 #include <boost/filesystem/detail/footer.hpp>
-
-#endif // BOOST_FILESYSTEM_WINDOWS_API

@@ -1,4 +1,4 @@
-//  filesystem windows_file_codecvt.hpp  -----------------------------------------------//
+//  filesystem windows/codecvt_facet.hpp  --------------------------------------------//
 
 //  Copyright Beman Dawes 2009
 
@@ -7,12 +7,10 @@
 
 //  Library home page: http://www.boost.org/libs/filesystem
 
-#ifndef BOOST_FILESYSTEM_WINDOWS_FILE_CODECVT_HPP
-#define BOOST_FILESYSTEM_WINDOWS_FILE_CODECVT_HPP
+#ifndef BOOST_FILESYSTEM_SRC_WINDOWS_CODECVT_FACET_HPP_
+#define BOOST_FILESYSTEM_SRC_WINDOWS_CODECVT_FACET_HPP_
 
 #include <boost/filesystem/config.hpp>
-
-#ifdef BOOST_FILESYSTEM_WINDOWS_API
 
 #include <boost/config/workaround.hpp>
 #include <cstddef>
@@ -27,18 +25,18 @@ namespace detail {
 
 //------------------------------------------------------------------------------------//
 //                                                                                    //
-//                          class windows_file_codecvt                                //
+//                          class windows_codecvt_facet                               //
 //                                                                                    //
 //  Warning: partial implementation; even do_in and do_out only partially meet the    //
 //  standard library specifications as the "to" buffer must hold the entire result.   //
 //                                                                                    //
 //------------------------------------------------------------------------------------//
 
-class BOOST_SYMBOL_VISIBLE windows_file_codecvt final :
+class BOOST_SYMBOL_VISIBLE windows_codecvt_facet final :
     public std::codecvt< wchar_t, char, std::mbstate_t >
 {
 public:
-    explicit windows_file_codecvt(std::size_t refs = 0) :
+    explicit windows_codecvt_facet(std::size_t refs = 0) :
         std::codecvt< wchar_t, char, std::mbstate_t >(refs)
     {
     }
@@ -67,6 +65,4 @@ protected:
 
 #include <boost/filesystem/detail/footer.hpp>
 
-#endif // BOOST_FILESYSTEM_WINDOWS_API
-
-#endif // BOOST_FILESYSTEM_WINDOWS_FILE_CODECVT_HPP
+#endif // BOOST_FILESYSTEM_SRC_WINDOWS_CODECVT_FACET_HPP_
