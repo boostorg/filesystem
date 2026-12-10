@@ -33,9 +33,6 @@ namespace filesystem {
 
 using err_t = int;
 
-//  POSIX uses a 0 return to indicate success
-#define BOOST_ERRNO errno
-
 #define BOOST_ERROR_PATH_NOT_FOUND ENOENT
 #define BOOST_ERROR_FILE_NOT_FOUND ENOENT
 #define BOOST_ERROR_ALREADY_EXISTS EEXIST
@@ -44,9 +41,6 @@ using err_t = int;
 #else
 
 using err_t = boost::winapi::DWORD_;
-
-//  Windows uses a non-0 return to indicate success
-#define BOOST_ERRNO boost::winapi::GetLastError()
 
 #define BOOST_ERROR_PATH_NOT_FOUND boost::winapi::ERROR_PATH_NOT_FOUND_
 #define BOOST_ERROR_FILE_NOT_FOUND boost::winapi::ERROR_FILE_NOT_FOUND_
