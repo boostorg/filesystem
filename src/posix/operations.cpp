@@ -1543,45 +1543,92 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
     if (ec)
         ec->clear();
 
-    // p2 is done first, so any error reported is for p1
-#if defined(BOOST_FILESYSTEM_USE_STATX)
-    struct ::statx s2;
-    int e2 = invoke_statx(AT_FDCWD, p2.c_str(), AT_NO_AUTOMOUNT, STATX_INO, &s2);
-    if (BOOST_LIKELY(e2 == 0))
+    // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
+    boost::scope::unique_fd fd1, fd2;
+    int err = 0;
+
+    // Open both files and keep them open while the stat structs are obtained and compared.
+    // This pins the files, preventing another process from removing and re-creating them
+    // in between the two stat calls, which could cause the filesystem to reuse an inode
+    // number and incorrectly report two different files as equivalent.
+    // p2 is opened first, so any error reported is for p1
+    while (true)
     {
-        if (BOOST_UNLIKELY((s2.stx_mask & STATX_INO) != STATX_INO))
+        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
+        if (BOOST_UNLIKELY(!fd2))
         {
-        fail_unsupported:
-            emit_error(BOOST_ERROR_NOT_SUPPORTED, p1, p2, ec, "boost::filesystem::equivalent");
-            return false;
+            err = errno;
+            if (err == EINTR)
+                continue;
         }
+        break;
     }
 
-    struct ::statx s1;
-    int e1 = invoke_statx(AT_FDCWD, p1.c_str(), AT_NO_AUTOMOUNT, STATX_INO, &s1);
-    if (BOOST_LIKELY(e1 == 0))
+    while (true)
     {
-        if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
-            goto fail_unsupported;
+        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
+        if (BOOST_UNLIKELY(!fd1))
+        {
+            err = errno;
+            if (err == EINTR)
+                continue;
+        }
+        break;
     }
-#else
-    struct ::stat s2;
-    int e2 = ::stat(p2.c_str(), &s2);
-    struct ::stat s1;
-    int e1 = ::stat(p1.c_str(), &s1);
-#endif
 
-    if (BOOST_UNLIKELY(e1 != 0 || e2 != 0))
+    if (BOOST_UNLIKELY(!fd1 || !fd2))
     {
         // if one is invalid and the other isn't then they aren't equivalent,
         // but if both are invalid then it is an error
-        if (e1 != 0 && e2 != 0)
+        if (!fd1 && !fd2)
         {
-            int err = errno;
+            // err holds the error code for p1, since p1 was opened last
             emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         }
         return false;
     }
+
+#if defined(BOOST_FILESYSTEM_USE_STATX)
+    struct ::statx s2;
+    if (BOOST_UNLIKELY(invoke_statx(fd2.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s2) != 0))
+    {
+        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+
+    if (BOOST_UNLIKELY((s2.stx_mask & STATX_INO) != STATX_INO))
+    {
+        emit_error(BOOST_ERROR_NOT_SUPPORTED, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+
+    struct ::statx s1;
+    if (BOOST_UNLIKELY(invoke_statx(fd1.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s1) != 0))
+    {
+        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+
+    if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
+    {
+        emit_error(BOOST_ERROR_NOT_SUPPORTED, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+#else
+    struct ::stat s2;
+    if (BOOST_UNLIKELY(::fstat(fd2.get(), &s2) != 0))
+    {
+        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+
+    struct ::stat s1;
+    if (BOOST_UNLIKELY(::fstat(fd1.get(), &s1) != 0))
+    {
+        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
+    }
+#endif
 
     return equivalent_stat(s1, s2);
 }
@@ -1592,50 +1639,90 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
     if (ec)
         ec->clear();
 
+    // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
+    boost::scope::unique_fd fd1, fd2;
 #if defined(BOOST_FILESYSTEM_USE_STATX)
-    struct ::statx s1;
-    int err = invoke_statx(AT_FDCWD, p1.c_str(), AT_NO_AUTOMOUNT, STATX_INO, &s1);
-    if (BOOST_UNLIKELY(err != 0))
+    struct ::statx s1, s2;
+#else
+    struct ::stat s1, s2;
+#endif
+    int err = 0;
+
+    // Open both files and keep them open while the stat structs are obtained and compared.
+    // This pins the files, preventing another process from removing and re-creating them
+    // in between the two stat calls, which could cause the filesystem to reuse an inode
+    // number and incorrectly report two different files as equivalent.
+    while (true)
     {
-    fail_errno:
+        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
+        if (BOOST_UNLIKELY(!fd1))
+        {
+            err = errno;
+            if (err == EINTR)
+                continue;
+
+            goto fail_err;
+        }
+        break;
+    }
+
+    while (true)
+    {
+        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
+        if (BOOST_UNLIKELY(!fd2))
+        {
+            err = errno;
+            if (err == EINTR)
+                continue;
+
+            goto fail_err;
+        }
+        break;
+    }
+
+#if defined(BOOST_FILESYSTEM_USE_STATX)
+    if (BOOST_UNLIKELY(invoke_statx(fd1.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s1) != 0))
+    {
         err = errno;
-    fail_err:
-        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
-        return false;
+        goto fail_err;
     }
 
     if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
     {
-    fail_unsupported:
         err = BOOST_ERROR_NOT_SUPPORTED;
         goto fail_err;
     }
 
-    struct ::statx s2;
-    err = invoke_statx(AT_FDCWD, p2.c_str(), AT_NO_AUTOMOUNT, STATX_INO, &s2);
-    if (BOOST_UNLIKELY(err != 0))
-        goto fail_errno;
-
-    if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
-        goto fail_unsupported;
-#else
-    struct ::stat s1;
-    int err = ::stat(p1.c_str(), &s1);
-    if (BOOST_UNLIKELY(err != 0))
+    if (BOOST_UNLIKELY(invoke_statx(fd2.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s2) != 0))
     {
-    fail_errno:
         err = errno;
-        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
-        return false;
+        goto fail_err;
     }
 
-    struct ::stat s2;
-    err = ::stat(p2.c_str(), &s2);
-    if (BOOST_UNLIKELY(err != 0))
-        goto fail_errno;
+    if (BOOST_UNLIKELY((s2.stx_mask & STATX_INO) != STATX_INO))
+    {
+        err = BOOST_ERROR_NOT_SUPPORTED;
+        goto fail_err;
+    }
+#else
+    if (BOOST_UNLIKELY(::fstat(fd1.get(), &s1) != 0))
+    {
+        err = errno;
+        goto fail_err;
+    }
+
+    if (BOOST_UNLIKELY(::fstat(fd2.get(), &s2) != 0))
+    {
+        err = errno;
+        goto fail_err;
+    }
 #endif
 
     return equivalent_stat(s1, s2);
+
+fail_err:
+    emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
+    return false;
 }
 
 BOOST_FILESYSTEM_DECL

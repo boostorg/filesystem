@@ -13,6 +13,10 @@
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.
 * On Windows, use a more robust way to query environment variables in `temp_directory_path` to avoid attempting to use garbage paths if another thread
   is concurrently modifying one of the environment variables used by `temp_directory_path`.
+* On POSIX systems, `equivalent` now keeps both files open while it checks for path equivalence. This prevents a possible incorrect result if another process
+  recreates the files, reusing the inode ids, between the two `stat` calls in the operation. Note that the result may still become stale by the time `equivalent`
+  returns. The fix only prevents `equivalent` reporting `true` for paths that never were equivalent. The other way around, reporting `false` for paths that once
+  were equivalent, is subject to timing of the call.
 
 [heading 1.93.0]
 
