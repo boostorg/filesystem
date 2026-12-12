@@ -158,28 +158,43 @@ BOOST_FILESYSTEM_DECL path const& filesystem_error::get_empty_path() noexcept
 
 //  error handling helpers declared in error_handling.hpp  -----------------------------------------------------//
 
-void emit_error(err_t error_num, system::error_code* ec, const char* message)
+void emit_error(system::error_code const& err, system::error_code* ec, const char* message)
 {
     if (!ec)
-        BOOST_FILESYSTEM_THROW(filesystem_error(message, system::error_code(error_num, system::system_category())));
+        BOOST_FILESYSTEM_THROW(filesystem_error(message, err));
     else
-        ec->assign(error_num, system::system_category());
+        *ec = err;
+}
+
+void emit_error(system::error_code const& err, path const& p, system::error_code* ec, const char* message)
+{
+    if (!ec)
+        BOOST_FILESYSTEM_THROW(filesystem_error(message, p, err));
+    else
+        *ec = err;
+}
+
+void emit_error(system::error_code const& err, path const& p1, path const& p2, system::error_code* ec, const char* message)
+{
+    if (!ec)
+        BOOST_FILESYSTEM_THROW(filesystem_error(message, p1, p2, err));
+    else
+        *ec = err;
+}
+
+void emit_error(err_t error_num, system::error_code* ec, const char* message)
+{
+    filesystem::emit_error(system::error_code(error_num, system::system_category()), ec, message);
 }
 
 void emit_error(err_t error_num, path const& p, system::error_code* ec, const char* message)
 {
-    if (!ec)
-        BOOST_FILESYSTEM_THROW(filesystem_error(message, p, system::error_code(error_num, system::system_category())));
-    else
-        ec->assign(error_num, system::system_category());
+    filesystem::emit_error(system::error_code(error_num, system::system_category()), p, ec, message);
 }
 
 void emit_error(err_t error_num, path const& p1, path const& p2, system::error_code* ec, const char* message)
 {
-    if (!ec)
-        BOOST_FILESYSTEM_THROW(filesystem_error(message, p1, p2, system::error_code(error_num, system::system_category())));
-    else
-        ec->assign(error_num, system::system_category());
+    filesystem::emit_error(system::error_code(error_num, system::system_category()), p1, p2, ec, message);
 }
 
 } // namespace filesystem

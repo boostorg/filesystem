@@ -181,6 +181,10 @@ inline bool not_found_ntstatus(boost::winapi::NTSTATUS_ status) noexcept
 //  error handling helpers  ----------------------------------------------------------//
 
 // Implemented in exception.cpp
+void emit_error(system::error_code const& err, system::error_code* ec, const char* message);
+void emit_error(system::error_code const& err, path const& p, system::error_code* ec, const char* message);
+void emit_error(system::error_code const& err, path const& p1, path const& p2, system::error_code* ec, const char* message);
+
 void emit_error(err_t error_num, system::error_code* ec, const char* message);
 void emit_error(err_t error_num, path const& p, system::error_code* ec, const char* message);
 void emit_error(err_t error_num, path const& p1, path const& p2, system::error_code* ec, const char* message);
