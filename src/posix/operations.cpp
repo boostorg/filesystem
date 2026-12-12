@@ -20,6 +20,7 @@
 #include <boost/filesystem/exception.hpp>
 #include <boost/filesystem/directory.hpp>
 #include <boost/system/error_code.hpp>
+#include <boost/system/system_category.hpp>
 #include <boost/scope/unique_fd.hpp>
 #include <boost/core/bit.hpp>
 #include <boost/cstdint.hpp>
@@ -1000,6 +1001,28 @@ uintmax_t remove_all_impl
 
 } // unnamed namespace
 
+//! Opens a file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
+boost::scope::unique_fd open_file(char const* pathname, int flags, system::error_code& ec, mode_t mode)
+{
+    ec.clear();
+
+    while (true)
+    {
+        const int fd = ::open(pathname, flags, mode);
+        if (BOOST_UNLIKELY(fd < 0))
+        {
+            const int err = errno;
+            if (err == EINTR)
+                continue;
+
+            ec.assign(err, system::system_category());
+            return boost::scope::unique_fd();
+        }
+
+        return boost::scope::unique_fd(fd);
+    }
+}
+
 //! status() implementation
 file_status status_impl
 (
@@ -1134,26 +1157,17 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     if (ec)
         ec->clear();
 
-    int err = 0;
+    system::error_code local_ec;
 
     // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
     boost::scope::unique_fd infile, outfile;
 
-    while (true)
+    infile = detail::open_file(from, O_RDONLY | O_CLOEXEC, local_ec);
+    if (BOOST_UNLIKELY(!infile))
     {
-        infile.reset(::open(from.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!infile))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-        fail:
-            emit_error(err, from, to, ec, "boost::filesystem::copy_file");
-            return false;
-        }
-
-        break;
+    fail:
+        emit_error(local_ec, from, to, ec, "boost::filesystem::copy_file");
+        return false;
     }
 
 #if defined(BOOST_FILESYSTEM_USE_STATX)
@@ -1165,13 +1179,14 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     if (BOOST_UNLIKELY(invoke_statx(infile.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, statx_data_mask, &from_stat) < 0))
     {
     fail_errno:
-        err = errno;
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
         goto fail;
     }
 
     if (BOOST_UNLIKELY((from_stat.stx_mask & statx_data_mask) != statx_data_mask))
     {
-        err = ENOSYS;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 #else
@@ -1179,7 +1194,8 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     if (BOOST_UNLIKELY(::fstat(infile.get(), &from_stat) != 0))
     {
     fail_errno:
-        err = errno;
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
         goto fail;
     }
 #endif
@@ -1187,7 +1203,7 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     const mode_t from_mode = get_mode(from_stat);
     if (BOOST_UNLIKELY(!S_ISREG(from_mode)))
     {
-        err = ENOSYS;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 
@@ -1202,22 +1218,13 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     if ((options & copy_options::update_existing) != copy_options::none)
     {
         // Try opening the existing file without truncation to test the modification time later
-        while (true)
+        outfile = detail::open_file(to, oflag, local_ec, to_mode);
+        if (!outfile)
         {
-            outfile.reset(::open(to.c_str(), oflag, to_mode));
-            if (!outfile)
-            {
-                err = errno;
-                if (err == EINTR)
-                    continue;
+            if (local_ec == system::error_code(ENOENT, system::system_category()))
+                goto create_outfile;
 
-                if (err == ENOENT)
-                    goto create_outfile;
-
-                goto fail;
-            }
-
-            break;
+            goto fail;
         }
     }
     else
@@ -1231,22 +1238,16 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
             oflag |= O_EXCL;
         }
 
-        while (true)
+        outfile = detail::open_file(to, oflag, local_ec, to_mode);
+        if (!outfile)
         {
-            outfile.reset(::open(to.c_str(), oflag, to_mode));
-            if (!outfile)
+            if (local_ec == system::error_code(EEXIST, system::system_category()) &&
+                (options & copy_options::skip_existing) != copy_options::none)
             {
-                err = errno;
-                if (err == EINTR)
-                    continue;
-
-                if (err == EEXIST && (options & copy_options::skip_existing) != copy_options::none)
-                    return false;
-
-                goto fail;
+                return false;
             }
 
-            break;
+            goto fail;
         }
     }
 
@@ -1264,7 +1265,7 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
 
     if (BOOST_UNLIKELY((to_stat.stx_mask & statx_data_mask) != statx_data_mask))
     {
-        err = ENOSYS;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 #else
@@ -1276,13 +1277,13 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     to_mode = get_mode(to_stat);
     if (BOOST_UNLIKELY(!S_ISREG(to_mode)))
     {
-        err = ENOSYS;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 
     if (BOOST_UNLIKELY(detail::equivalent_stat(from_stat, to_stat)))
     {
-        err = EEXIST;
+        local_ec.assign(EEXIST, system::system_category());
         goto fail;
     }
 
@@ -1313,9 +1314,13 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     }
 
     // Note: Use block size of the target file since it is most important for writing performance.
-    err = filesystem::detail::atomic_load_relaxed(filesystem::detail::copy_file_data)(infile.get(), outfile.get(), get_size(from_stat), get_blksize(to_stat));
+    int err = filesystem::detail::atomic_load_relaxed(filesystem::detail::copy_file_data)(infile.get(), outfile.get(), get_size(from_stat), get_blksize(to_stat));
     if (BOOST_UNLIKELY(err != 0))
-        goto fail; // err already contains the error code
+    {
+    fail_err:
+        local_ec.assign(err, system::system_category());
+        goto fail;
+    }
 
 #if !defined(BOOST_FILESYSTEM_USE_WASI)
     // If we created a new file with an explicitly added S_IWUSR permission,
@@ -1338,7 +1343,7 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
             err = data_sync(outfile.get());
 
         if (BOOST_UNLIKELY(err != 0))
-            goto fail;
+            goto fail_err;
     }
 
     // We have to explicitly close the output file descriptor in order to handle a possible error returned from it. The error may indicate
@@ -1350,7 +1355,7 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
         err = errno;
         // EINPROGRESS is an allowed error code in future POSIX revisions, according to https://www.austingroupbugs.net/view.php?id=529#c1200.
         if (err != EINTR && err != EINPROGRESS)
-            goto fail;
+            goto fail_err;
     }
 
     return true;
@@ -1543,38 +1548,14 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
     if (ec)
         ec->clear();
 
-    // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
-    boost::scope::unique_fd fd1, fd2;
-    int err = 0;
-
     // Open both files and keep them open while the stat structs are obtained and compared.
     // This pins the files, preventing another process from removing and re-creating them
     // in between the two stat calls, which could cause the filesystem to reuse an inode
     // number and incorrectly report two different files as equivalent.
     // p2 is opened first, so any error reported is for p1
-    while (true)
-    {
-        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd2))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-        }
-        break;
-    }
-
-    while (true)
-    {
-        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd1))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-        }
-        break;
-    }
+    system::error_code local_ec;
+    boost::scope::unique_fd fd2(detail::open_file(p2, O_RDONLY | O_CLOEXEC, local_ec));
+    boost::scope::unique_fd fd1(detail::open_file(p1, O_RDONLY | O_CLOEXEC, local_ec));
 
     if (BOOST_UNLIKELY(!fd1 || !fd2))
     {
@@ -1582,8 +1563,8 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
         // but if both are invalid then it is an error
         if (!fd1 && !fd2)
         {
-            // err holds the error code for p1, since p1 was opened last
-            emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
+            // local_ec holds the error code for p1, since p1 was opened last
+            emit_error(local_ec, p1, p2, ec, "boost::filesystem::equivalent");
         }
         return false;
     }
@@ -1592,42 +1573,38 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
     struct ::statx s2;
     if (BOOST_UNLIKELY(invoke_statx(fd2.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s2) != 0))
     {
-        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+    fail_errno:
+        const int err = errno;
+        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
 
     if (BOOST_UNLIKELY((s2.stx_mask & STATX_INO) != STATX_INO))
     {
+    fail_not_supported:
         emit_error(BOOST_ERROR_NOT_SUPPORTED, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
 
     struct ::statx s1;
     if (BOOST_UNLIKELY(invoke_statx(fd1.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s1) != 0))
-    {
-        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
-        return false;
-    }
+        goto fail_errno;
 
     if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
-    {
-        emit_error(BOOST_ERROR_NOT_SUPPORTED, p1, p2, ec, "boost::filesystem::equivalent");
-        return false;
-    }
+        goto fail_not_supported;
 #else
     struct ::stat s2;
     if (BOOST_UNLIKELY(::fstat(fd2.get(), &s2) != 0))
     {
-        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
+    fail_errno:
+        const int err = errno;
+        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
 
     struct ::stat s1;
     if (BOOST_UNLIKELY(::fstat(fd1.get(), &s1) != 0))
-    {
-        emit_error(errno, p1, p2, ec, "boost::filesystem::equivalent");
-        return false;
-    }
+        goto fail_errno;
 #endif
 
     return equivalent_stat(s1, s2);
@@ -1639,90 +1616,62 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
     if (ec)
         ec->clear();
 
-    // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
     boost::scope::unique_fd fd1, fd2;
-#if defined(BOOST_FILESYSTEM_USE_STATX)
-    struct ::statx s1, s2;
-#else
-    struct ::stat s1, s2;
-#endif
-    int err = 0;
+    system::error_code local_ec;
 
     // Open both files and keep them open while the stat structs are obtained and compared.
     // This pins the files, preventing another process from removing and re-creating them
     // in between the two stat calls, which could cause the filesystem to reuse an inode
     // number and incorrectly report two different files as equivalent.
-    while (true)
+    fd1 = detail::open_file(p1, O_RDONLY | O_CLOEXEC, local_ec);
+    if (BOOST_UNLIKELY(!fd1))
     {
-        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd1))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-            goto fail_err;
-        }
-        break;
+    fail_local_ec:
+        emit_error(local_ec, p1, p2, ec, "boost::filesystem::equivalent");
+        return false;
     }
 
-    while (true)
-    {
-        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd2))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-            goto fail_err;
-        }
-        break;
-    }
+    fd2 = detail::open_file(p2, O_RDONLY | O_CLOEXEC, local_ec);
+    if (BOOST_UNLIKELY(!fd2))
+        goto fail_local_ec;
 
 #if defined(BOOST_FILESYSTEM_USE_STATX)
+    struct ::statx s1, s2;
     if (BOOST_UNLIKELY(invoke_statx(fd1.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s1) != 0))
     {
-        err = errno;
-        goto fail_err;
+    fail_errno:
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
+        goto fail_local_ec;
     }
 
     if (BOOST_UNLIKELY((s1.stx_mask & STATX_INO) != STATX_INO))
     {
-        err = BOOST_ERROR_NOT_SUPPORTED;
-        goto fail_err;
+    fail_not_supported:
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
+        goto fail_local_ec;
     }
 
     if (BOOST_UNLIKELY(invoke_statx(fd2.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_INO, &s2) != 0))
-    {
-        err = errno;
-        goto fail_err;
-    }
+        goto fail_errno;
 
     if (BOOST_UNLIKELY((s2.stx_mask & STATX_INO) != STATX_INO))
-    {
-        err = BOOST_ERROR_NOT_SUPPORTED;
-        goto fail_err;
-    }
+        goto fail_not_supported;
 #else
+    struct ::stat s1, s2;
     if (BOOST_UNLIKELY(::fstat(fd1.get(), &s1) != 0))
     {
-        err = errno;
-        goto fail_err;
+    fail_errno:
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
+        goto fail_local_ec;
     }
 
     if (BOOST_UNLIKELY(::fstat(fd2.get(), &s2) != 0))
-    {
-        err = errno;
-        goto fail_err;
-    }
+        goto fail_errno;
 #endif
 
     return equivalent_stat(s1, s2);
-
-fail_err:
-    emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
-    return false;
 }
 
 BOOST_FILESYSTEM_DECL
@@ -1807,29 +1756,20 @@ bool is_empty(path const& p, system::error_code* ec)
     if (ec)
         ec->clear();
 
-    boost::scope::unique_fd file;
-    int err = 0;
-    while (true)
+    system::error_code local_ec;
+    boost::scope::unique_fd file(detail::open_file(p, O_RDONLY | O_CLOEXEC, local_ec));
+    if (BOOST_UNLIKELY(!file))
     {
-        file.reset(::open(p.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!file))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-        fail:
-            emit_error(err, p, ec, "boost::filesystem::is_empty");
-            return false;
-        }
-
-        break;
+    fail:
+        emit_error(local_ec, p, ec, "boost::filesystem::is_empty");
+        return false;
     }
 
 #if defined(BOOST_FILESYSTEM_NO_O_CLOEXEC) && defined(FD_CLOEXEC)
     if (BOOST_UNLIKELY(::fcntl(file.get(), F_SETFD, FD_CLOEXEC) < 0))
     {
-        err = errno;
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
         goto fail;
     }
 #endif
@@ -1838,20 +1778,22 @@ bool is_empty(path const& p, system::error_code* ec)
     struct ::statx path_stat;
     if (BOOST_UNLIKELY(invoke_statx(file.get(), "", AT_EMPTY_PATH | AT_NO_AUTOMOUNT, STATX_TYPE | STATX_SIZE, &path_stat) < 0))
     {
-        err = errno;
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
         goto fail;
     }
 
     if (BOOST_UNLIKELY((path_stat.stx_mask & (STATX_TYPE | STATX_SIZE)) != (STATX_TYPE | STATX_SIZE)))
     {
-        err = BOOST_ERROR_NOT_SUPPORTED;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 #else
     struct ::stat path_stat;
     if (BOOST_UNLIKELY(::fstat(file.get(), &path_stat) < 0))
     {
-        err = errno;
+        const int err = errno;
+        local_ec.assign(err, system::system_category());
         goto fail;
     }
 #endif
@@ -1862,7 +1804,7 @@ bool is_empty(path const& p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!S_ISREG(mode)))
     {
-        err = BOOST_ERROR_NOT_SUPPORTED;
+        local_ec.assign(BOOST_ERROR_NOT_SUPPORTED, system::system_category());
         goto fail;
     }
 

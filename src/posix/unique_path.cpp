@@ -56,6 +56,8 @@
 
 #include <cstddef>
 #include <boost/scope/unique_fd.hpp>
+#include <boost/system/error_code.hpp>
+#include <boost/system/system_category.hpp>
 #include <boost/filesystem/config.hpp>
 #include <boost/filesystem/operations.hpp>
 
@@ -79,36 +81,16 @@ namespace {
 #if !defined(BOOST_FILESYSTEM_HAS_ARC4RANDOM)
 
 //! Fills buffer with cryptographically random data obtained from /dev/(u)random
-int fill_random_dev_random(void* buf, std::size_t len)
+void fill_random_dev_random(void* buf, std::size_t len, system::error_code& ec)
 {
-    boost::scope::unique_fd file;
-    while (true)
-    {
-        file.reset(::open("/dev/urandom", O_RDONLY | O_CLOEXEC));
-        if (!file)
-        {
-            if (errno == EINTR)
-                continue;
-        }
-
-        break;
-    }
-
+    boost::scope::unique_fd file(detail::open_file("/dev/urandom", O_RDONLY | O_CLOEXEC, ec));
     if (!file)
     {
-        while (true)
-        {
-            file.reset(::open("/dev/random", O_RDONLY | O_CLOEXEC));
-            if (!file)
-            {
-                const int err = errno;
-                if (err == EINTR)
-                    continue;
-                return err;
-            }
+        file = detail::open_file("/dev/random", O_RDONLY | O_CLOEXEC, ec);
+        if (!file)
+            return;
 
-            break;
-        }
+        ec.clear();
     }
 
     std::size_t bytes_read = 0u;
@@ -120,25 +102,25 @@ int fill_random_dev_random(void* buf, std::size_t len)
             const int err = errno;
             if (err == EINTR)
                 continue;
-            return err;
+
+            ec.assign(err, system::system_category());
+            return;
         }
 
         bytes_read += n;
         buf = static_cast< char* >(buf) + n;
     }
-
-    return 0;
 }
 
 #if defined(BOOST_FILESYSTEM_HAS_GETRANDOM) || defined(BOOST_FILESYSTEM_HAS_GETRANDOM_SYSCALL)
 
-using fill_random_t = int (void* buf, std::size_t len);
+using fill_random_t = void (void* buf, std::size_t len, system::error_code& ec);
 
 //! Pointer to the implementation of fill_random.
 BOOST_INLINE_VARIABLE fill_random_t* fill_random = &fill_random_dev_random;
 
 //! Fills buffer with cryptographically random data obtained from getrandom()
-int fill_random_getrandom(void* buf, std::size_t len)
+void fill_random_getrandom(void* buf, std::size_t len, system::error_code& ec)
 {
     std::size_t bytes_read = 0u;
     while (bytes_read < len)
@@ -157,17 +139,17 @@ int fill_random_getrandom(void* buf, std::size_t len)
             if (err == ENOSYS && bytes_read == 0u)
             {
                 filesystem::detail::atomic_store_relaxed(fill_random, &fill_random_dev_random);
-                return fill_random_dev_random(buf, len);
+                fill_random_dev_random(buf, len, ec);
+                return;
             }
 
-            return err;
+            ec.assign(err, system::system_category());
+            return;
         }
 
         bytes_read += n;
         buf = static_cast< char* >(buf) + n;
     }
-
-    return 0;
 }
 
 #endif // defined(BOOST_FILESYSTEM_HAS_GETRANDOM) || defined(BOOST_FILESYSTEM_HAS_GETRANDOM_SYSCALL)
@@ -180,9 +162,10 @@ void system_crypt_random(void* buf, std::size_t len, system::error_code* ec)
 {
 #if defined(BOOST_FILESYSTEM_HAS_GETRANDOM) || defined(BOOST_FILESYSTEM_HAS_GETRANDOM_SYSCALL)
 
-    int err = filesystem::detail::atomic_load_relaxed(fill_random)(buf, len);
-    if (BOOST_UNLIKELY(err != 0))
-        emit_error(err, ec, "boost::filesystem::unique_path");
+    system::error_code local_ec;
+    filesystem::detail::atomic_load_relaxed(fill_random)(buf, len, local_ec);
+    if (BOOST_UNLIKELY(!!local_ec))
+        emit_error(local_ec, ec, "boost::filesystem::unique_path");
 
 #elif defined(BOOST_FILESYSTEM_HAS_ARC4RANDOM)
 
@@ -190,9 +173,10 @@ void system_crypt_random(void* buf, std::size_t len, system::error_code* ec)
 
 #else
 
-    int err = fill_random_dev_random(buf, len);
-    if (BOOST_UNLIKELY(err != 0))
-        emit_error(err, ec, "boost::filesystem::unique_path");
+    system::error_code local_ec;
+    fill_random_dev_random(buf, len, local_ec);
+    if (BOOST_UNLIKELY(!!local_ec))
+        emit_error(local_ec, ec, "boost::filesystem::unique_path");
 
 #endif
 }

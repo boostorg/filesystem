@@ -34,6 +34,7 @@
 #include <boost/assert.hpp>
 #include <boost/scope/unique_fd.hpp>
 #include <boost/system/error_code.hpp>
+#include <boost/system/system_category.hpp>
 #include <boost/smart_ptr/intrusive_ptr.hpp>
 
 #if defined(_POSIX_THREAD_SAFE_FUNCTIONS) && (_POSIX_THREAD_SAFE_FUNCTIONS >= 0) && defined(_SC_THREAD_SAFE_FUNCTIONS) && \
@@ -82,8 +83,6 @@ namespace detail {
 //! Opens a directory file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
 boost::scope::unique_fd open_directory(path const& p, directory_options opts, system::error_code& ec)
 {
-    ec.clear();
-
     int flags = O_DIRECTORY | O_RDONLY | O_NONBLOCK | O_CLOEXEC;
 
 #if defined(BOOST_FILESYSTEM_HAS_FDOPENDIR_NOFOLLOW)
@@ -91,37 +90,22 @@ boost::scope::unique_fd open_directory(path const& p, directory_options opts, sy
         flags |= O_NOFOLLOW;
 #endif
 
-    int res;
-    while (true)
+    boost::scope::unique_fd fd = detail::open_file(p, flags, ec);
+
+#if defined(BOOST_FILESYSTEM_NO_O_CLOEXEC) && defined(FD_CLOEXEC)
+    if (BOOST_LIKELY(!!fd))
     {
-        res = ::open(p.c_str(), flags);
+        const int res = ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);
         if (BOOST_UNLIKELY(res < 0))
         {
             const int err = errno;
-            if (err == EINTR)
-                continue;
-            ec = system::error_code(err, system::system_category());
+            ec.assign(err, system::system_category());
             return boost::scope::unique_fd();
         }
-
-        break;
     }
-
-#if defined(BOOST_FILESYSTEM_NO_O_CLOEXEC) && defined(FD_CLOEXEC)
-    boost::scope::unique_fd fd(res);
-
-    res = ::fcntl(fd.get(), F_SETFD, FD_CLOEXEC);
-    if (BOOST_UNLIKELY(res < 0))
-    {
-        const int err = errno;
-        ec = system::error_code(err, system::system_category());
-        return boost::scope::unique_fd();
-    }
+#endif
 
     return fd;
-#else
-    return boost::scope::unique_fd(res);
-#endif
 }
 
 #if defined(BOOST_FILESYSTEM_HAS_POSIX_AT_APIS)
