@@ -81,34 +81,14 @@ namespace {
 //! Fills buffer with cryptographically random data obtained from /dev/(u)random
 int fill_random_dev_random(void* buf, std::size_t len)
 {
-    boost::scope::unique_fd file;
-    while (true)
-    {
-        file.reset(::open("/dev/urandom", O_RDONLY | O_CLOEXEC));
-        if (!file)
-        {
-            if (errno == EINTR)
-                continue;
-        }
-
-        break;
-    }
+    system::error_code ec;
+    boost::scope::unique_fd file = detail::open_file("/dev/urandom", O_RDONLY | O_CLOEXEC, ec);
 
     if (!file)
     {
-        while (true)
-        {
-            file.reset(::open("/dev/random", O_RDONLY | O_CLOEXEC));
-            if (!file)
-            {
-                const int err = errno;
-                if (err == EINTR)
-                    continue;
-                return err;
-            }
-
-            break;
-        }
+        file = detail::open_file("/dev/random", O_RDONLY | O_CLOEXEC, ec);
+        if (!file)
+            return ec.value();
     }
 
     std::size_t bytes_read = 0u;

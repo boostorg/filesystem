@@ -1000,6 +1000,27 @@ uintmax_t remove_all_impl
 
 } // unnamed namespace
 
+//! Opens a file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
+boost::scope::unique_fd open_file(char const* pathname, int flags, system::error_code& ec, mode_t mode)
+{
+    ec.clear();
+
+    while (true)
+    {
+        const int fd = ::open(pathname, flags, mode);
+        if (BOOST_UNLIKELY(fd < 0))
+        {
+            const int err = errno;
+            if (err == EINTR)
+                continue;
+            ec = system::error_code(err, system::system_category());
+            return boost::scope::unique_fd();
+        }
+
+        return boost::scope::unique_fd(fd);
+    }
+}
+
 //! status() implementation
 file_status status_impl
 (
@@ -1135,25 +1156,19 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
         ec->clear();
 
     int err = 0;
+    system::error_code open_ec;
 
     // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
     boost::scope::unique_fd infile, outfile;
 
-    while (true)
+    infile = detail::open_file(from, O_RDONLY | O_CLOEXEC, open_ec);
+    if (BOOST_UNLIKELY(!infile))
     {
-        infile.reset(::open(from.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!infile))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
+        err = open_ec.value();
 
-        fail:
-            emit_error(err, from, to, ec, "boost::filesystem::copy_file");
-            return false;
-        }
-
-        break;
+    fail:
+        emit_error(err, from, to, ec, "boost::filesystem::copy_file");
+        return false;
     }
 
 #if defined(BOOST_FILESYSTEM_USE_STATX)
@@ -1202,22 +1217,14 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
     if ((options & copy_options::update_existing) != copy_options::none)
     {
         // Try opening the existing file without truncation to test the modification time later
-        while (true)
+        outfile = detail::open_file(to, oflag, open_ec, to_mode);
+        if (!outfile)
         {
-            outfile.reset(::open(to.c_str(), oflag, to_mode));
-            if (!outfile)
-            {
-                err = errno;
-                if (err == EINTR)
-                    continue;
+            err = open_ec.value();
+            if (err == ENOENT)
+                goto create_outfile;
 
-                if (err == ENOENT)
-                    goto create_outfile;
-
-                goto fail;
-            }
-
-            break;
+            goto fail;
         }
     }
     else
@@ -1231,22 +1238,14 @@ bool copy_file(path const& from, path const& to, copy_options options, system::e
             oflag |= O_EXCL;
         }
 
-        while (true)
+        outfile = detail::open_file(to, oflag, open_ec, to_mode);
+        if (!outfile)
         {
-            outfile.reset(::open(to.c_str(), oflag, to_mode));
-            if (!outfile)
-            {
-                err = errno;
-                if (err == EINTR)
-                    continue;
+            err = open_ec.value();
+            if (err == EEXIST && (options & copy_options::skip_existing) != copy_options::none)
+                return false;
 
-                if (err == EEXIST && (options & copy_options::skip_existing) != copy_options::none)
-                    return false;
-
-                goto fail;
-            }
-
-            break;
+            goto fail;
         }
     }
 
@@ -1545,36 +1544,15 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
 
     // Note: Declare fd wrappers here so that errno is not clobbered by close() that may be called in fd wrapper destructors
     boost::scope::unique_fd fd1, fd2;
-    int err = 0;
+    system::error_code open_ec;
 
     // Open both files and keep them open while the stat structs are obtained and compared.
     // This pins the files, preventing another process from removing and re-creating them
     // in between the two stat calls, which could cause the filesystem to reuse an inode
     // number and incorrectly report two different files as equivalent.
     // p2 is opened first, so any error reported is for p1
-    while (true)
-    {
-        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd2))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-        }
-        break;
-    }
-
-    while (true)
-    {
-        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd1))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-        }
-        break;
-    }
+    fd2 = detail::open_file(p2, O_RDONLY | O_CLOEXEC, open_ec);
+    fd1 = detail::open_file(p1, O_RDONLY | O_CLOEXEC, open_ec);
 
     if (BOOST_UNLIKELY(!fd1 || !fd2))
     {
@@ -1582,8 +1560,8 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
         // but if both are invalid then it is an error
         if (!fd1 && !fd2)
         {
-            // err holds the error code for p1, since p1 was opened last
-            emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
+            // open_ec holds the error code for p1, since p1 was opened last
+            emit_error(open_ec.value(), p1, p2, ec, "boost::filesystem::equivalent");
         }
         return false;
     }
@@ -1647,37 +1625,24 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
     struct ::stat s1, s2;
 #endif
     int err = 0;
+    system::error_code open_ec;
 
     // Open both files and keep them open while the stat structs are obtained and compared.
     // This pins the files, preventing another process from removing and re-creating them
     // in between the two stat calls, which could cause the filesystem to reuse an inode
     // number and incorrectly report two different files as equivalent.
-    while (true)
+    fd1 = detail::open_file(p1, O_RDONLY | O_CLOEXEC, open_ec);
+    if (!fd1)
     {
-        fd1.reset(::open(p1.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd1))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-            goto fail_err;
-        }
-        break;
+        err = open_ec.value();
+        goto fail_err;
     }
 
-    while (true)
+    fd2 = detail::open_file(p2, O_RDONLY | O_CLOEXEC, open_ec);
+    if (!fd2)
     {
-        fd2.reset(::open(p2.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!fd2))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
-
-            goto fail_err;
-        }
-        break;
+        err = open_ec.value();
+        goto fail_err;
     }
 
 #if defined(BOOST_FILESYSTEM_USE_STATX)
@@ -1807,23 +1772,16 @@ bool is_empty(path const& p, system::error_code* ec)
     if (ec)
         ec->clear();
 
-    boost::scope::unique_fd file;
+    system::error_code open_ec;
+    boost::scope::unique_fd file = detail::open_file(p, O_RDONLY | O_CLOEXEC, open_ec);
     int err = 0;
-    while (true)
+    if (BOOST_UNLIKELY(!file))
     {
-        file.reset(::open(p.c_str(), O_RDONLY | O_CLOEXEC));
-        if (BOOST_UNLIKELY(!file))
-        {
-            err = errno;
-            if (err == EINTR)
-                continue;
+        err = open_ec.value();
 
-        fail:
-            emit_error(err, p, ec, "boost::filesystem::is_empty");
-            return false;
-        }
-
-        break;
+    fail:
+        emit_error(err, p, ec, "boost::filesystem::is_empty");
+        return false;
     }
 
 #if defined(BOOST_FILESYSTEM_NO_O_CLOEXEC) && defined(FD_CLOEXEC)

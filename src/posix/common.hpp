@@ -16,6 +16,7 @@
 #include <boost/filesystem/config.hpp>
 #include <cerrno>
 #include <cstddef>
+#include <sys/types.h>
 #include <unistd.h>
 #include <fcntl.h>
 
@@ -80,6 +81,15 @@ struct weakly_canonical_split_result
 
 //! Splits `source` into two parts, the head that exists and the tail
 weakly_canonical_split_result weakly_canonical_split(path const& source, system::error_code* ec);
+
+//! Opens a file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
+boost::scope::unique_fd open_file(char const* pathname, int flags, system::error_code& ec, mode_t mode = 0);
+
+//! Opens a file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
+inline boost::scope::unique_fd open_file(path const& p, int flags, system::error_code& ec, mode_t mode = 0)
+{
+    return detail::open_file(p.c_str(), flags, ec, mode);
+}
 
 //! Opens a directory file and returns a file descriptor. Returns an invalid `unique_fd` in case of error.
 boost::scope::unique_fd open_directory(path const& p, directory_options opts, system::error_code& ec);
