@@ -70,7 +70,7 @@ set(BOOST_FILESYSTEM_SOURCES
     src/unique_path.cpp
     src/utf8_codecvt_facet.cpp
 )
-if(WIN32 AND NOT CYGWIN)
+if(WIN32)
     list(APPEND BOOST_FILESYSTEM_SOURCES
         src/windows/directory.cpp
         src/windows/operations.cpp
@@ -152,11 +152,6 @@ if(WIN32)
         _SCL_SECURE_NO_DEPRECATE
         _CRT_SECURE_NO_WARNINGS
         _CRT_SECURE_NO_DEPRECATE
-    )
-endif()
-
-if(WIN32 OR CYGWIN)
-    target_compile_definitions(boost_filesystem PRIVATE
         BOOST_USE_WINDOWS_H
         _WIN32_WINNT=0x0A00
         WIN32_LEAN_AND_MEAN
