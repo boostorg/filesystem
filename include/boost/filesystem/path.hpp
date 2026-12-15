@@ -1739,12 +1739,11 @@ public:
     //! @{
 
     /*!
-     * \returns A value less than 0 if the elements of `*this` are lexicographically less than the elements of `p`,
-     *          otherwise a value greater than 0 if the elements of `*this` are lexicographically greater than
-     *          the elements of `p`, otherwise 0.
+     * \returns A negative value if `*this` compares less than `p`, a positive value if it compares greater than `p`, otherwise 0.
      *
-     * \remark The elements are determined as if by iteration over the half-open range [`begin()`, `end()`) for
-     *         `*this` and `p`.
+     * \remark In **v4**, root names are compared by their native strings first. For equal root names, a path with a
+     *         root directory orders after one without. If both roots match, the relative path elements are compared lexicographically.
+     *         In **v3**, all path elements are compared lexicographically as if by iteration over [`begin()`, `end()`).
      */
     int compare(path const& p) const;
 

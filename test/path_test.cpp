@@ -3136,8 +3136,17 @@ void compare_tests()
     COMPARE_TEST(std::string_view("foo"), std::string_view("zoo"))
 #endif
 
+    COMPARE_TEST("", "/")
+#if BOOST_FILESYSTEM_VERSION == 3
     COMPARE_TEST("/foo", "foo")
     COMPARE_TEST("/a/b", "foo")
+#else
+    COMPARE_TEST("foo", "/foo")
+    COMPARE_TEST("foo", "/a/b")
+    COMPARE_TEST("z", "//host/share")
+    COMPARE_TEST("//host/share", "//host/share/")
+    COMPARE_TEST("//a/share/dir", "//z/share")
+#endif
     COMPARE_TEST("/foo", "/zoo")
     COMPARE_TEST("/foo", "/foo/bar")
 
@@ -3145,6 +3154,11 @@ void compare_tests()
     {
         COMPARE_TEST("c:\\foo", "d:\\foo")
         COMPARE_TEST("c:\\foo", "c:\\zoo")
+#if BOOST_FILESYSTEM_VERSION == 4
+        COMPARE_TEST("z", "c:foo")
+        COMPARE_TEST("c:foo", "c:/bar")
+        COMPARE_TEST("c:/z", "d:a")
+#endif
     }
 }
 
