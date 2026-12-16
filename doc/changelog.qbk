@@ -10,6 +10,8 @@
 
 [heading 1.94.0]
 
+* [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
+  is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.
 * On Windows, use a more robust way to query environment variables in `temp_directory_path` to avoid attempting to use garbage paths if another thread
   is concurrently modifying one of the environment variables used by `temp_directory_path`.
