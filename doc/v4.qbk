@@ -32,6 +32,8 @@ should avoid using both v3 and v4 in the same application as this can lead to su
   with a directory separator. Instead, an empty path is returned, similar to C++17 std::filesystem. This also affects other methods
   that are defined in terms of iterators or filename, such as [member path::stem], [member path::compare] or [func lexicographical_compare].
   For example, `path("a/b/") == path("a/b/.")` no longer holds true.
+* [member path::compare] compares root names, then the presence of a root directory, then the relative path elements.
+  For example, `path("/a") > path("z")` is true in v4.
 * [member path::lexically_normal] no longer produces a trailing dot (".") element and omits a directory separator after a trailing
   dot-dot ("..") element in the normalized paths.
 * [member path::lexically_normal], [member path::make_preferred], [member path::generic_path] and similar methods no longer convert

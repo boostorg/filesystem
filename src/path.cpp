@@ -651,6 +651,20 @@ BOOST_FILESYSTEM_DECL int path_algorithms::compare_v3(path const& left, path con
 
 BOOST_FILESYSTEM_DECL int path_algorithms::compare_v4(path const& left, path const& right)
 {
+    size_type left_root_name_size, right_root_name_size;
+    const size_type left_root_dir_pos = find_root_directory_start(left.m_pathname.c_str(), left.m_pathname.size(), left_root_name_size);
+    const size_type right_root_dir_pos = find_root_directory_start(right.m_pathname.c_str(), right.m_pathname.size(), right_root_name_size);
+
+    const int root_name_cmp = left.m_pathname.compare(0, left_root_name_size, right.m_pathname, 0, right_root_name_size);
+    if (root_name_cmp != 0)
+        return root_name_cmp;
+
+    const bool left_has_root_dir = left_root_dir_pos < left.m_pathname.size();
+    const bool right_has_root_dir = right_root_dir_pos < right.m_pathname.size();
+    if (left_has_root_dir != right_has_root_dir)
+        return left_has_root_dir ? 1 : -1;
+
+    // The roots match, so only the relative path elements can differ.
     return path_algorithms::lex_compare_v4(left.begin(), left.end(), right.begin(), right.end());
 }
 
