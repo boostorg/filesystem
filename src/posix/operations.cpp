@@ -1374,7 +1374,8 @@ bool create_directory(path const& p, const path* existing, system::error_code* e
         struct ::statx existing_stat;
         if (BOOST_UNLIKELY(invoke_statx(AT_FDCWD, existing->c_str(), AT_NO_AUTOMOUNT, STATX_TYPE | STATX_MODE, &existing_stat) < 0))
         {
-            emit_error(errno, p, *existing, ec, "boost::filesystem::create_directory");
+            const int err = errno;
+            emit_error(err, p, *existing, ec, "boost::filesystem::create_directory");
             return false;
         }
 
@@ -1387,7 +1388,8 @@ bool create_directory(path const& p, const path* existing, system::error_code* e
         struct ::stat existing_stat;
         if (::stat(existing->c_str(), &existing_stat) < 0)
         {
-            emit_error(errno, p, *existing, ec, "boost::filesystem::create_directory");
+            const int err = errno;
+            emit_error(err, p, *existing, ec, "boost::filesystem::create_directory");
             return false;
         }
 #endif
@@ -1727,7 +1729,8 @@ uintmax_t hard_link_count(path const& p, system::error_code* ec)
     struct ::statx path_stat;
     if (BOOST_UNLIKELY(invoke_statx(AT_FDCWD, p.c_str(), AT_NO_AUTOMOUNT, STATX_NLINK, &path_stat) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::hard_link_count");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::hard_link_count");
         return static_cast< uintmax_t >(-1);
     }
 
@@ -1742,7 +1745,8 @@ uintmax_t hard_link_count(path const& p, system::error_code* ec)
     struct ::stat path_stat;
     if (BOOST_UNLIKELY(::stat(p.c_str(), &path_stat) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::hard_link_count");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::hard_link_count");
         return static_cast< uintmax_t >(-1);
     }
 
@@ -1821,7 +1825,8 @@ std::time_t creation_time(path const& p, system::error_code* ec)
     struct ::statx stx;
     if (BOOST_UNLIKELY(invoke_statx(AT_FDCWD, p.c_str(), AT_NO_AUTOMOUNT, STATX_BTIME, &stx) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::creation_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::creation_time");
         return (std::numeric_limits< std::time_t >::min)();
     }
     if (BOOST_UNLIKELY((stx.stx_mask & STATX_BTIME) != STATX_BTIME))
@@ -1834,7 +1839,8 @@ std::time_t creation_time(path const& p, system::error_code* ec)
     struct ::stat st;
     if (BOOST_UNLIKELY(::stat(p.c_str(), &st) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::creation_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::creation_time");
         return (std::numeric_limits< std::time_t >::min)();
     }
     return st.BOOST_FILESYSTEM_STAT_ST_BIRTHTIME;
@@ -1854,7 +1860,8 @@ std::time_t last_write_time(path const& p, system::error_code* ec)
     struct ::statx stx;
     if (BOOST_UNLIKELY(invoke_statx(AT_FDCWD, p.c_str(), AT_NO_AUTOMOUNT, STATX_MTIME, &stx) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::last_write_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return (std::numeric_limits< std::time_t >::min)();
     }
     if (BOOST_UNLIKELY((stx.stx_mask & STATX_MTIME) != STATX_MTIME))
@@ -1867,7 +1874,8 @@ std::time_t last_write_time(path const& p, system::error_code* ec)
     struct ::stat st;
     if (BOOST_UNLIKELY(::stat(p.c_str(), &st) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::last_write_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return (std::numeric_limits< std::time_t >::min)();
     }
     return st.st_mtime;
@@ -1890,7 +1898,8 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
 
     if (BOOST_UNLIKELY(::utimensat(AT_FDCWD, p.c_str(), times, 0) != 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::last_write_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return;
     }
 
@@ -1899,7 +1908,8 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
     struct ::stat st;
     if (BOOST_UNLIKELY(::stat(p.c_str(), &st) < 0))
     {
-        emit_error(errno, p, ec, "boost::filesystem::last_write_time");
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::last_write_time");
         return;
     }
 
@@ -1907,7 +1917,10 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
     buf.actime = st.st_atime; // utime() updates access time too :-(
     buf.modtime = new_time;
     if (BOOST_UNLIKELY(::utime(p.c_str(), &buf) < 0))
-        emit_error(errno, p, ec, "boost::filesystem::last_write_time");
+    {
+        const int err = errno;
+        emit_error(err, p, ec, "boost::filesystem::last_write_time");
+    }
 
 #endif // defined(BOOST_FILESYSTEM_HAS_POSIX_AT_APIS)
 }

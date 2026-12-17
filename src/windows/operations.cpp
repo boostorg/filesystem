@@ -358,7 +358,8 @@ inline filesystem::file_status process_status_failure(DWORD errval, path const& 
 
 inline filesystem::file_status process_status_failure(path const& p, system::error_code* ec)
 {
-    return process_status_failure(::GetLastError(), p, ec);
+    const DWORD err = ::GetLastError();
+    return process_status_failure(err, p, ec);
 }
 
 //! remove() by handle implementation
@@ -1154,7 +1155,8 @@ void create_directory_symlink(path const& to, path const& from, system::error_co
 
     if (!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE))
     {
-        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_directory_symlink");
+        const DWORD err = ::GetLastError();
+        emit_error(err, to, from, ec, "boost::filesystem::create_directory_symlink");
     }
 }
 
@@ -1166,7 +1168,8 @@ void create_hard_link(path const& to, path const& from, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::CreateHardLinkW(from.c_str(), to.c_str(), nullptr)))
     {
-        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_hard_link");
+        const DWORD err = ::GetLastError();
+        emit_error(err, to, from, ec, "boost::filesystem::create_hard_link");
     }
 }
 
@@ -1178,7 +1181,8 @@ void create_symlink(path const& to, path const& from, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::CreateSymbolicLinkW(from.c_str(), to.c_str(), SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)))
     {
-        emit_error(::GetLastError(), to, from, ec, "boost::filesystem::create_symlink");
+        const DWORD err = ::GetLastError();
+        emit_error(err, to, from, ec, "boost::filesystem::create_symlink");
     }
 }
 
@@ -1195,7 +1199,8 @@ path current_path(system::error_code* ec)
     std::unique_ptr< path::value_type[] > buf(new path::value_type[sz]);
     if (BOOST_UNLIKELY(!::GetCurrentDirectoryW(sz, buf.get())))
     {
-        emit_error(::GetLastError(), ec, "boost::filesystem::current_path");
+        const DWORD err = ::GetLastError();
+        emit_error(err, ec, "boost::filesystem::current_path");
         return path();
     }
 
@@ -1210,7 +1215,8 @@ void current_path(path const& p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::SetCurrentDirectoryW(p.c_str())))
     {
-        emit_error(::GetLastError(), p, ec, "boost::filesystem::current_path");
+        const DWORD err = ::GetLastError();
+        emit_error(err, p, ec, "boost::filesystem::current_path");
     }
 }
 
@@ -1252,7 +1258,10 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
         // if one is invalid and the other isn't, then they aren't equivalent,
         // but if both are invalid then it is an error
         if (!h1 && !h2)
-            emit_error(::GetLastError(), p1, p2, ec, "boost::filesystem::equivalent");
+        {
+            const DWORD err = ::GetLastError();
+            emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
+        }
         return false;
     }
 
@@ -1260,11 +1269,19 @@ bool equivalent_v3(path const& p1, path const& p2, system::error_code* ec)
 
     BY_HANDLE_FILE_INFORMATION info1, info2;
 
-    if (error(!::GetFileInformationByHandle(h1.get(), &info1) ? ::GetLastError() : 0, p1, p2, ec, "boost::filesystem::equivalent"))
+    if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h1.get(), &info1)))
+    {
+        const DWORD err = ::GetLastError();
+        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
+    }
 
-    if (error(!::GetFileInformationByHandle(h2.get(), &info2) ? ::GetLastError() : 0, p1, p2, ec, "boost::filesystem::equivalent"))
+    if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h2.get(), &info2)))
+    {
+        const DWORD err = ::GetLastError();
+        emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
+    }
 
     // In theory, volume serial numbers are sufficient to distinguish between
     // devices, but in practice VSN's are sometimes duplicated, so last write
@@ -1303,8 +1320,8 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
         FILE_FLAG_BACKUP_SEMANTICS));
     if (BOOST_UNLIKELY(!h1))
     {
-    fail_errno:
-        DWORD err = ::GetLastError();
+    fail_last_error:
+        const DWORD err = ::GetLastError();
         emit_error(err, p1, p2, ec, "boost::filesystem::equivalent");
         return false;
     }
@@ -1317,15 +1334,15 @@ bool equivalent_v4(path const& p1, path const& p2, system::error_code* ec)
         OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS));
     if (BOOST_UNLIKELY(!h2))
-        goto fail_errno;
+        goto fail_last_error;
 
     BY_HANDLE_FILE_INFORMATION info1;
     if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h1.get(), &info1)))
-        goto fail_errno;
+        goto fail_last_error;
 
     BY_HANDLE_FILE_INFORMATION info2;
     if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h2.get(), &info2)))
-        goto fail_errno;
+        goto fail_last_error;
 
     // In theory, volume serial numbers are sufficient to distinguish between
     // devices, but in practice VSN's are sometimes duplicated, so last write
@@ -1358,7 +1375,7 @@ uintmax_t file_size(path const& p, system::error_code* ec)
     DWORD err;
     if (BOOST_UNLIKELY(!h))
     {
-    fail_errno:
+    fail_last_error:
         err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::file_size");
@@ -1367,7 +1384,7 @@ uintmax_t file_size(path const& p, system::error_code* ec)
 
     BY_HANDLE_FILE_INFORMATION info;
     if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h.get(), &info)))
-        goto fail_errno;
+        goto fail_last_error;
 
     if (BOOST_UNLIKELY((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u))
     {
@@ -1394,15 +1411,16 @@ uintmax_t hard_link_count(path const& p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!h))
     {
-    fail_errno:
-        emit_error(::GetLastError(), p, ec, "boost::filesystem::hard_link_count");
+    fail_last_error:
+        const DWORD err = ::GetLastError();
+        emit_error(err, p, ec, "boost::filesystem::hard_link_count");
         return static_cast< uintmax_t >(-1);
     }
 
     // Link count info is only available through GetFileInformationByHandle
     BY_HANDLE_FILE_INFORMATION info;
     if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h.get(), &info)))
-        goto fail_errno;
+        goto fail_last_error;
 
     return static_cast< uintmax_t >(info.nNumberOfLinks);
 }
@@ -1423,7 +1441,7 @@ bool is_empty(path const& p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!h))
     {
-    fail_errno:
+    fail_last_error:
         const DWORD err = ::GetLastError();
         emit_error(err, p, ec, "boost::filesystem::is_empty");
         return false;
@@ -1431,7 +1449,7 @@ bool is_empty(path const& p, system::error_code* ec)
 
     BY_HANDLE_FILE_INFORMATION info;
     if (BOOST_UNLIKELY(!::GetFileInformationByHandle(h.get(), &info)))
-        goto fail_errno;
+        goto fail_last_error;
 
     if ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u)
         return detail::is_empty_directory(std::move(h), p, ec);
@@ -1457,7 +1475,7 @@ std::time_t creation_time(path const& p, system::error_code* ec)
     DWORD err;
     if (BOOST_UNLIKELY(!hw))
     {
-    fail_errno:
+    fail_last_error:
         err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::creation_time");
@@ -1466,7 +1484,7 @@ std::time_t creation_time(path const& p, system::error_code* ec)
 
     FILETIME ct;
     if (BOOST_UNLIKELY(!::GetFileTime(hw.get(), &ct, nullptr, nullptr)))
-        goto fail_errno;
+        goto fail_last_error;
 
     std::time_t t;
     err = to_time_t(ct, t);
@@ -1496,7 +1514,7 @@ std::time_t last_write_time(path const& p, system::error_code* ec)
     DWORD err;
     if (BOOST_UNLIKELY(!hw))
     {
-    fail_errno:
+    fail_last_error:
         err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::last_write_time");
@@ -1505,7 +1523,7 @@ std::time_t last_write_time(path const& p, system::error_code* ec)
 
     FILETIME lwt;
     if (BOOST_UNLIKELY(!::GetFileTime(hw.get(), nullptr, nullptr, &lwt)))
-        goto fail_errno;
+        goto fail_last_error;
 
     std::time_t t;
     err = to_time_t(lwt, t);
@@ -1532,7 +1550,7 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
     DWORD err;
     if (BOOST_UNLIKELY(!hw))
     {
-    fail_errno:
+    fail_last_error:
         err = ::GetLastError();
     fail:
         emit_error(err, p, ec, "boost::filesystem::last_write_time");
@@ -1545,7 +1563,7 @@ void last_write_time(path const& p, const std::time_t new_time, system::error_co
         goto fail;
 
     if (BOOST_UNLIKELY(!::SetFileTime(hw.get(), nullptr, nullptr, &lwt)))
-        goto fail_errno;
+        goto fail_last_error;
 }
 
 BOOST_FILESYSTEM_DECL
@@ -1566,7 +1584,8 @@ void permissions(path const& p, perms prms, system::error_code* ec)
     DWORD attr = ::GetFileAttributesW(p.c_str());
     if (BOOST_UNLIKELY(attr == 0u))
     {
-        emit_error(::GetLastError(), p, ec, "boost::filesystem::permissions");
+        const DWORD err = ::GetLastError();
+        emit_error(err, p, ec, "boost::filesystem::permissions");
         return;
     }
 
@@ -1581,7 +1600,8 @@ void permissions(path const& p, perms prms, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::SetFileAttributesW(p.c_str(), attr)))
     {
-        emit_error(::GetLastError(), p, ec, "boost::filesystem::permissions");
+        const DWORD err = ::GetLastError();
+        emit_error(err, p, ec, "boost::filesystem::permissions");
     }
 }
 
@@ -1710,7 +1730,8 @@ void rename(path const& old_p, path const& new_p, system::error_code* ec)
 
     if (BOOST_UNLIKELY(!::MoveFileExW(old_p.c_str(), new_p.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)))
     {
-        emit_error(::GetLastError(), old_p, new_p, ec, "boost::filesystem::rename");
+        const DWORD err = ::GetLastError();
+        emit_error(err, old_p, new_p, ec, "boost::filesystem::rename");
     }
 }
 
