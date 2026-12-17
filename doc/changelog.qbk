@@ -10,6 +10,9 @@
 
 [heading 1.94.0]
 
+* Fixed `hash_value(path)` to ignore redundant directory separators, so that paths that compare equal (e.g. `path("foo/bar")` and `path("foo//bar")`) now always
+  produce the same hash value, satisfying the documented equality contract. The root name, if any, is hashed as-is and its separators are not collapsed.
+  On Windows, the separator style is normalized as well. Note that the hash values produced may differ from those of previous releases.
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
   is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.

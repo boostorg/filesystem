@@ -2401,38 +2401,6 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) <= 0;
 }
 
-// Note: Declared as a template to delay binding to Boost.ContainerHash functions and make the dependency optional
-template< typename Path >
-inline typename std::enable_if<
-    std::is_same< Path, path >::value,
-    std::size_t
->::type hash_value(Path const& p) noexcept
-{
-#ifdef BOOST_FILESYSTEM_WINDOWS_API
-    std::size_t seed = 0u;
-    for (typename Path::value_type const* it = p.c_str(); *it; ++it)
-        hash_combine(seed, *it == L'/' ? L'\\' : *it);
-    return seed;
-#else // BOOST_FILESYSTEM_POSIX_API
-    return hash_range(p.native().begin(), p.native().end());
-#endif
-}
-
-} // namespace filesystem
-
-namespace container_hash {
-
-// Since the hash_value overload above is low priority, and since
-// `path` becomes a described class when reflection is available,
-// we need to explicitly specialize is_described_class to avoid
-// the ambiguity with hash_value for described classes
-
-template< > struct is_described_class< filesystem::path > : std::false_type {};
-
-} // namespace container_hash
-
-namespace filesystem {
-
 #else // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 //! \name path comparison
@@ -2594,6 +2562,10 @@ bool lexicographical_compare(path::const_iterator first1, path::const_iterator l
  *
  * If for two paths, `p1 == p2` then `hash_value(p1) == hash_value(p2)`. The opposite is not necessarily true. This allows paths
  * to be used with Boost.Hash.
+ *
+ * \remark Redundant directory separators do not affect the hash value, so paths that differ only in the number of consecutive
+ *         directory separators (e.g. `path("foo/bar")` and `path("foo//bar")`) produce the same hash value. The root name,
+ *         if any, is hashed as-is and its separators are not collapsed.
  *
  * \param p The path to compute hash for.
  *
@@ -3070,9 +3042,67 @@ inline std::wstring path::generic_string< std::wstring >(codecvt_type const& cvt
     return generic_wstring(cvt);
 }
 
+// Note: Declared as a template to delay binding to Boost.ContainerHash functions and make the dependency optional
+template< typename Path >
+inline typename std::enable_if<
+    std::is_same< Path, path >::value,
+    std::size_t
+>::type hash_value(Path const& p) noexcept
+{
+    //  Hash the pathname string, ignoring duplicate directory separators: paths that
+    //  differ only in the number of consecutive directory separators compare equal
+    //  and must produce the same hash value.
+    //  The root name, if any, is hashed as-is: the separators it contains are part
+    //  of the name and are not collapsed.
+    std::size_t seed = 0u;
+    typename Path::value_type const* const data = p.c_str();
+    typename Path::string_type::size_type const root_name_size =
+        detail::path_algorithms::find_root_name_size(p);
+    for (typename Path::string_type::size_type i = 0u; i < root_name_size; ++i)
+        hash_combine(seed, data[i]);
+
+    bool in_separator_run = false;
+    for (typename Path::string_type::size_type i = root_name_size, n = p.size(); i < n; ++i)
+    {
+        if (detail::is_directory_separator(data[i]))
+        {
+            if (in_separator_run)
+                continue; // skip duplicate separators
+
+            //  Canonicalize the separator character so that paths differing only in
+            //  the separator style (e.g. "c:/foo" and "c:\foo") produce the same
+            //  hash value. On POSIX the directory separator and the preferred
+            //  separator are the same character, so this is a no-op there.
+            hash_combine(seed, Path::preferred_separator);
+            in_separator_run = true;
+        }
+        else
+        {
+            hash_combine(seed, data[i]);
+            in_separator_run = false;
+        }
+    }
+    return seed;
+}
+
 #endif // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 } // namespace filesystem
+
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+
+namespace container_hash {
+
+// Since `path` becomes a described class when reflection is available,
+// we need to explicitly specialize is_described_class to avoid
+// the ambiguity with hash_value for described classes
+
+template< > struct is_described_class< filesystem::path > : std::false_type {};
+
+} // namespace container_hash
+
+#endif // !defined(BOOST_FILESYSTEM_DOXYGEN)
+
 } // namespace boost
 
 //----------------------------------------------------------------------------//

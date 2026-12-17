@@ -517,6 +517,14 @@ void test_relationals()
     // this is a critical use case to meet user expectations
     CHECK(path("c:\\abc") == path("c:/abc"));
     CHECK(hash(path("c:\\abc")) == hash(path("c:/abc")));
+    // separator style and redundant separators must not affect the hash value
+    CHECK(hash(path("c:\\abc//def")) == hash(path("c:/abc/def")));
+#else
+    //  A path beginning with two directory separators is parsed as a root name
+    //  (e.g. "//host"), whose separators are hashed as-is and must not be
+    //  collapsed: it must not hash the same as the root-directory path "/host"
+    //  Not strictly required by the equality contract, but desirable
+    CHECK(hash(path("//host")) != hash(path("/host")));
 #endif
 
     const path p("bar");
@@ -548,6 +556,14 @@ void test_relationals()
 
     CHECK(hash(p) == hash(p));
     CHECK(hash(p) != hash(p2)); // Not strictly required, but desirable
+
+    //  Paths that differ only in the number of redundant directory separators
+    //  (outside the root name) compare equal and must produce the same hash value
+    CHECK(path("foo/bar") == path("foo//bar"));
+    CHECK(hash(path("foo/bar")) == hash(path("foo//bar")));
+    CHECK(hash(path("foo//bar//baz")) == hash(path("foo/bar/baz")));
+    CHECK(hash(path("foo/")) == hash(path("foo//")));
+    CHECK(hash(path("/foo")) == hash(path("///foo")));
 
     CHECK(!(p != p));
     CHECK(p != p2);
