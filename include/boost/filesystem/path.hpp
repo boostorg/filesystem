@@ -1187,8 +1187,8 @@ public:
      * Otherwise, modifies `*this` as if by these steps:
      *
      * - If `p.has_root_directory()`, removes root directory and relative path, if any.
-     * - Let `x` be a `path` with contents of `p` without a root name. If `this->has_filename()` is `true` and `x`
-     * - does not start with a directory separator, concatenates `path::preferred_separator`.
+     * - Let `x` be a `path` with contents of `p` without a root name. If `*this` does not end with a directory separator
+     *   and `x` does not start with a directory separator, concatenates `path::preferred_separator`.
      * - Concatenates `x.native()`.
      *
      * \note Whether the path is absolute or not depends on the target OS conventions. Because of this, the result of
