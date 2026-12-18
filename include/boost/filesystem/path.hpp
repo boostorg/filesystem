@@ -1950,7 +1950,7 @@ public:
      * Returns `*this` with redundant current directory ("."), parent directory (".."), and
      * directory separator elements removed.
      *
-     * \remark Uses `path::operator/=` to compose the returned path.
+     * \remark The returned path is composed as if by calling `path::operator/=`.
      *
      * \returns `*this` in normal form.
      *
@@ -1973,8 +1973,9 @@ public:
      * Returns `*this` made relative to `base`. Treats empty or identical paths as corner cases,
      * not errors. Does not resolve symlinks. Does not first normalize `*this` or `base`.
      *
-     * \remark Uses `std::mismatch(begin(), end(), base.begin(), base.end())` to determine the first mismatched
-     *         element of `*this` and `base`. Uses `operator==()` to determine if elements match.
+     * \remark Behaves as if by using `std::mismatch(begin(), end(), base.begin(), base.end())` to determine
+     *         the first mismatched element of `*this` and `base` and `operator==()` to determine if elements
+     *         match.
      *
      * \param base Base path, relative to which to produce the path.
      *
