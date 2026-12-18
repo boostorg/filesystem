@@ -2983,8 +2983,13 @@ void lexically_normal_tests()
     PATH_TEST_EQ(path("foo/bar").lexically_normal().generic_path(), "foo/bar");
     PATH_TEST_EQ(path("..").lexically_normal().generic_path(), "..");
     PATH_TEST_EQ(path("../..").lexically_normal().generic_path(), "../..");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("/..").lexically_normal().generic_path(), "/..");
     PATH_TEST_EQ(path("/../..").lexically_normal().generic_path(), "/../..");
+#else
+    PATH_TEST_EQ(path("/..").lexically_normal().generic_path(), "/");
+    PATH_TEST_EQ(path("/../..").lexically_normal().generic_path(), "/");
+#endif
     PATH_TEST_EQ(path("../foo").lexically_normal().generic_path(), "../foo");
     PATH_TEST_EQ(path("foo/..").lexically_normal().generic_path(), ".");
     PATH_TEST_EQ(path("foo/../").lexically_normal().generic_path(), ".");
@@ -2993,7 +2998,31 @@ void lexically_normal_tests()
     PATH_TEST_EQ(path("foo/.../").lexically_normal().generic_path(), "foo/.../" BOOST_FILESYSTEM_V3_TRAILING_DOT);
     PATH_TEST_EQ(path("foo/..bar").lexically_normal().generic_path(), "foo/..bar");
     PATH_TEST_EQ(path("../f").lexically_normal().generic_path(), "../f");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("/../f").lexically_normal().generic_path(), "/../f");
+#else
+    PATH_TEST_EQ(path("/../f").lexically_normal().generic_path(), "/f");
+#endif
+
+    // Dot-dot elements that attempt to refer to a parent directory of the root
+    // directory are removed in v4, but kept in v3
+#if BOOST_FILESYSTEM_VERSION == 3
+    PATH_TEST_EQ(path("/../foo").lexically_normal().generic_path(), "/../foo");
+    PATH_TEST_EQ(path("/a/../../b").lexically_normal().generic_path(), "/../b");
+    PATH_TEST_EQ(path("/..//").lexically_normal().generic_path(), "/../.");
+    PATH_TEST_EQ(path("/./../foo").lexically_normal().generic_path(), "/../foo");
+    PATH_TEST_EQ(path("/../.").lexically_normal().generic_path(), "/../.");
+    PATH_TEST_EQ(path("/a/../..").lexically_normal().generic_path(), "/..");
+    PATH_TEST_EQ(path("///../x").lexically_normal().generic_path(), "/../x");
+#else
+    PATH_TEST_EQ(path("/../foo").lexically_normal().generic_path(), "/foo");
+    PATH_TEST_EQ(path("/a/../../b").lexically_normal().generic_path(), "/b");
+    PATH_TEST_EQ(path("/..//").lexically_normal().generic_path(), "/");
+    PATH_TEST_EQ(path("/./../foo").lexically_normal().generic_path(), "/foo");
+    PATH_TEST_EQ(path("/../.").lexically_normal().generic_path(), "/");
+    PATH_TEST_EQ(path("/a/../..").lexically_normal().generic_path(), "/");
+    PATH_TEST_EQ(path("///../x").lexically_normal().generic_path(), "/x");
+#endif
     PATH_TEST_EQ(path("f/..").lexically_normal().generic_path(), ".");
     PATH_TEST_EQ((path("f") / "..").lexically_normal().generic_path(), ".");
     PATH_TEST_EQ(path("foo/../..").lexically_normal().generic_path(), "..");
@@ -3061,22 +3090,25 @@ void lexically_normal_tests()
 
         PATH_TEST_EQ(path("c:/foo/..").lexically_normal().generic_path(), "c:/");
         PATH_TEST_EQ(path("c:/foo/../").lexically_normal().generic_path(), "c:/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(path("c:/..").lexically_normal().generic_path(), "c:/..");
-#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(path("c:/../").lexically_normal().generic_path(), "c:/../.");
-#else
-        PATH_TEST_EQ(path("c:/../").lexically_normal().generic_path(), "c:/..");
-#endif
         PATH_TEST_EQ(path("c:/../..").lexically_normal().generic_path(), "c:/../..");
-#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(path("c:/../../").lexically_normal().generic_path(), "c:/../../.");
-#else
-        PATH_TEST_EQ(path("c:/../../").lexically_normal().generic_path(), "c:/../..");
-#endif
         PATH_TEST_EQ(path("c:/../foo").lexically_normal().generic_path(), "c:/../foo");
         PATH_TEST_EQ(path("c:/../foo/").lexically_normal().generic_path(), "c:/../foo/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
         PATH_TEST_EQ(path("c:/../../foo").lexically_normal().generic_path(), "c:/../../foo");
         PATH_TEST_EQ(path("c:/../../foo/").lexically_normal().generic_path(), "c:/../../foo/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
+#else
+        PATH_TEST_EQ(path("c:/..").lexically_normal().generic_path(), "c:/");
+        PATH_TEST_EQ(path("c:/../").lexically_normal().generic_path(), "c:/");
+        PATH_TEST_EQ(path("c:/../..").lexically_normal().generic_path(), "c:/");
+        PATH_TEST_EQ(path("c:/../../").lexically_normal().generic_path(), "c:/");
+        PATH_TEST_EQ(path("c:/../foo").lexically_normal().generic_path(), "c:/foo");
+        PATH_TEST_EQ(path("c:/../foo/").lexically_normal().generic_path(), "c:/foo/");
+        PATH_TEST_EQ(path("c:/../../foo").lexically_normal().generic_path(), "c:/foo");
+        PATH_TEST_EQ(path("c:/../../foo/").lexically_normal().generic_path(), "c:/foo/");
+#endif
         PATH_TEST_EQ(path("c:/..foo").lexically_normal().generic_path(), "c:/..foo");
     }
     else // POSIX

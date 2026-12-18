@@ -1948,7 +1948,9 @@ public:
     /*!
      * \overview
      * Returns `*this` with redundant current directory ("."), parent directory (".."), and
-     * directory separator elements removed.
+     * directory separator elements removed. [<i>Since <b>v4</b>:</i> Dot-dot elements that
+     * attempt to refer to a parent directory of the root directory are removed as well,
+     * since no such directory exists.]
      *
      * \remark The returned path is composed as if by calling `path::operator/=`.
      *
@@ -1960,6 +1962,8 @@ public:
      * std::cout << path("foo/./bar/..").lexically_normal() << std::endl;    // outputs "foo"
      * std::cout << path("foo/.///bar/../").lexically_normal() << std::endl; // v3: outputs "foo/."
      *                                                                       // v4: outputs "foo/"
+     * std::cout << path("/../foo").lexically_normal() << std::endl;         // v3: outputs "/../foo"
+     *                                                                       // v4: outputs "/foo"
      * \endcode
      *
      * On Windows, the returned path's directory-separator characters will be backslashes rather than slashes,

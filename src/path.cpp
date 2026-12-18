@@ -352,17 +352,26 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v4(path const& p)
                 }
 
                 // Process dot dot elements
-                if (size == 2u && pathname[start_pos] == path::dot && pathname[start_pos + 1] == path::dot && normal.m_pathname.size() > root_path_size)
+                if (size == 2u && pathname[start_pos] == path::dot && pathname[start_pos + 1] == path::dot)
                 {
-                    // Don't remove previous dot dot elements
-                    const size_type normal_size = normal.m_pathname.size();
-                    size_type filename_size = find_filename_size(normal.m_pathname, root_path_size, normal_size);
-                    size_type pos = normal_size - filename_size;
-                    if (filename_size != 2u || normal.m_pathname[pos] != path::dot || normal.m_pathname[pos + 1] != path::dot)
+                    if (normal.m_pathname.size() > root_path_size)
                     {
-                        if (pos > root_path_size && detail::is_directory_separator(normal.m_pathname[pos - 1]))
-                            --pos;
-                        normal.m_pathname.erase(normal.m_pathname.begin() + pos, normal.m_pathname.end());
+                        // Don't remove previous dot dot elements
+                        const size_type normal_size = normal.m_pathname.size();
+                        size_type filename_size = find_filename_size(normal.m_pathname, root_path_size, normal_size);
+                        size_type pos = normal_size - filename_size;
+                        if (filename_size != 2u || normal.m_pathname[pos] != path::dot || normal.m_pathname[pos + 1] != path::dot)
+                        {
+                            if (pos > root_path_size && detail::is_directory_separator(normal.m_pathname[pos - 1]))
+                                --pos;
+                            normal.m_pathname.erase(normal.m_pathname.begin() + pos, normal.m_pathname.end());
+                            goto skip_append;
+                        }
+                    }
+                    else if (root_dir_pos < pathname_size)
+                    {
+                        // Remove dot dot elements that attempt to refer to a parent
+                        // directory of the root directory
                         goto skip_append;
                     }
                 }
