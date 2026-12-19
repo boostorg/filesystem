@@ -3039,9 +3039,14 @@ void lexically_normal_tests()
 #endif
     PATH_TEST_EQ(path("foo/../bar").lexically_normal().generic_path(), "bar");
     PATH_TEST_EQ(path("foo/../bar/").lexically_normal().generic_path(), "bar/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("foo/bar/..").lexically_normal().generic_path(), "foo");
     PATH_TEST_EQ(path("foo/./bar/..").lexically_normal().generic_path(), "foo");
-    std::cout << path("foo/./bar/..").lexically_normal() << std::endl; // outputs "foo"
+#else
+    PATH_TEST_EQ(path("foo/bar/..").lexically_normal().generic_path(), "foo/");
+    PATH_TEST_EQ(path("foo/./bar/..").lexically_normal().generic_path(), "foo/");
+#endif
+    std::cout << path("foo/./bar/..").lexically_normal() << std::endl; // v3 outputs "foo", v4 outputs "foo/"
     PATH_TEST_EQ(path("foo/bar/../").lexically_normal().generic_path(), "foo/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
     PATH_TEST_EQ(path("foo/./bar/../").lexically_normal().generic_path(), "foo/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
     std::cout << path("foo/./bar/../").lexically_normal() << std::endl; // POSIX: "foo/", Windows: "foo\" (with a trailing dot for v3)
@@ -3049,23 +3054,45 @@ void lexically_normal_tests()
     PATH_TEST_EQ(path("foo/bar/../../").lexically_normal().generic_path(), ".");
     PATH_TEST_EQ(path("foo/bar/../blah").lexically_normal().generic_path(), "foo/blah");
     PATH_TEST_EQ(path("f/../b").lexically_normal().generic_path(), "b");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("f/b/..").lexically_normal().generic_path(), "f");
+    PATH_TEST_EQ(path("foo/bar/blah/../..").lexically_normal().generic_path(), "foo");
+#else
+    PATH_TEST_EQ(path("f/b/..").lexically_normal().generic_path(), "f/");
+    PATH_TEST_EQ(path("foo/bar/blah/../..").lexically_normal().generic_path(), "foo/");
+#endif
     PATH_TEST_EQ(path("f/b/../").lexically_normal().generic_path(), "f/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
     PATH_TEST_EQ(path("f/b/../a").lexically_normal().generic_path(), "f/a");
-    PATH_TEST_EQ(path("foo/bar/blah/../..").lexically_normal().generic_path(), "foo");
     PATH_TEST_EQ(path("foo/bar/blah/../../bletch").lexically_normal().generic_path(), "foo/bletch");
+    PATH_TEST_EQ(path("foo/../bar/../baz").lexically_normal().generic_path(), "baz");
+#if BOOST_FILESYSTEM_VERSION == 3
+    PATH_TEST_EQ(path("../foo/..").lexically_normal().generic_path(), "..");
+    PATH_TEST_EQ(path("/a/./b/..").lexically_normal().generic_path(), "/a");
+#else
+    PATH_TEST_EQ(path("../foo/..").lexically_normal().generic_path(), "../");
+    PATH_TEST_EQ(path("/a/./b/..").lexically_normal().generic_path(), "/a/");
+#endif
     PATH_TEST_EQ(path("//net").lexically_normal().generic_path(), "//net");
     PATH_TEST_EQ(path("//net/").lexically_normal().generic_path(), "//net/");
     PATH_TEST_EQ(path("//..net").lexically_normal().generic_path(), "//..net");
     PATH_TEST_EQ(path("//net/..").lexically_normal().generic_path(), "//net/..");
     PATH_TEST_EQ(path("//net/foo").lexically_normal().generic_path(), "//net/foo");
     PATH_TEST_EQ(path("//net/foo/").lexically_normal().generic_path(), "//net/foo/");
+#if BOOST_FILESYSTEM_VERSION == 3
+    PATH_TEST_EQ(path("//net/foo/..").lexically_normal().generic_path(), "//net/foo/..");
+#else
+    PATH_TEST_EQ(path("//net/foo/..").lexically_normal().generic_path(), "//net/foo/");
+#endif
     PATH_TEST_EQ(path("//net/foo/bar/..").lexically_normal().generic_path(), "//net/foo/");
     PATH_TEST_EQ(path("//net/foo/bar/../").lexically_normal().generic_path(), "//net/foo/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
 
     PATH_TEST_EQ(path("/net/foo/bar").lexically_normal().generic_path(), "/net/foo/bar");
     PATH_TEST_EQ(path("/net/foo/bar/").lexically_normal().generic_path(), "/net/foo/bar/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("/net/foo/..").lexically_normal().generic_path(), "/net");
+#else
+    PATH_TEST_EQ(path("/net/foo/..").lexically_normal().generic_path(), "/net/");
+#endif
     PATH_TEST_EQ(path("/net/foo/../").lexically_normal().generic_path(), "/net/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
 
     PATH_TEST_EQ(path("//net/foo//bar").lexically_normal().generic_path(), "//net/foo/bar");
@@ -3075,7 +3102,11 @@ void lexically_normal_tests()
 
     PATH_TEST_EQ(path("///net///foo///bar").lexically_normal().generic_path(), "/net/foo/bar");
     PATH_TEST_EQ(path("///net///foo///bar///").lexically_normal().generic_path(), "/net/foo/bar/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(path("///net///foo///..").lexically_normal().generic_path(), "/net");
+#else
+    PATH_TEST_EQ(path("///net///foo///..").lexically_normal().generic_path(), "/net/");
+#endif
     PATH_TEST_EQ(path("///net///foo///..///").lexically_normal().generic_path(), "/net/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
 
     if (platform == "Windows")
@@ -3116,7 +3147,11 @@ void lexically_normal_tests()
         PATH_TEST_EQ(path("c:..").lexically_normal(), "c:..");
         PATH_TEST_EQ(path("c:foo/..").lexically_normal(), ".");
         PATH_TEST_EQ(path("c:foo/../").lexically_normal(), ".");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(path("c:/foo/..").lexically_normal(), "c:");
+#else
+        PATH_TEST_EQ(path("c:/foo/..").lexically_normal(), "c:/");
+#endif
         PATH_TEST_EQ(path("c:/foo/../").lexically_normal(), "c:/" BOOST_FILESYSTEM_V3_TRAILING_DOT);
         PATH_TEST_EQ(path("c:/..").lexically_normal(), ".");
         PATH_TEST_EQ(path("c:/../").lexically_normal(), ".");

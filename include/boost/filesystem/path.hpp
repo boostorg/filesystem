@@ -1959,7 +1959,8 @@ public:
      * \inline_example
      * \parblock
      * \code
-     * std::cout << path("foo/./bar/..").lexically_normal() << std::endl;    // outputs "foo"
+     * std::cout << path("foo/./bar/..").lexically_normal() << std::endl;    // v3: outputs "foo"
+     *                                                                       // v4: outputs "foo/"
      * std::cout << path("foo/.///bar/../").lexically_normal() << std::endl; // v3: outputs "foo/."
      *                                                                       // v4: outputs "foo/"
      * std::cout << path("/../foo").lexically_normal() << std::endl;         // v3: outputs "/../foo"

@@ -38,6 +38,8 @@ should avoid using both v3 and v4 in the same application as this can lead to su
   dot-dot ("..") element in the normalized paths.
 * [member path::lexically_normal] now removes dot-dot ("..") elements that attempt to refer to a parent directory of the root
   directory, since no such directory exists. For example, `path("/../foo").lexically_normal()` now returns `path("/foo")`.
+* [member path::lexically_normal] no longer removes the directory separator preceding a filename cancelled by a dot-dot ("..")
+  element. For example, `path("foo/bar/..").lexically_normal()` now returns `path("foo/")`.
 * [member path::lexically_normal], [member path::make_preferred], [member path::generic_path] and similar methods no longer convert
   between forward and backward slashes in root names of the returned paths.
 * [member path::append] consider root name and root directory of the appended path. If the appended path is absolute, or root name

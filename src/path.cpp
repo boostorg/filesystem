@@ -356,14 +356,19 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v4(path const& p)
                 {
                     if (normal.m_pathname.size() > root_path_size)
                     {
+                        // Find the end of the last element, skipping a trailing
+                        // directory separator, if any
+                        size_type elem_end = normal.m_pathname.size();
+                        while (elem_end > root_path_size && detail::is_directory_separator(normal.m_pathname[elem_end - 1]))
+                            --elem_end;
+
                         // Don't remove previous dot dot elements
-                        const size_type normal_size = normal.m_pathname.size();
-                        size_type filename_size = find_filename_size(normal.m_pathname, root_path_size, normal_size);
-                        size_type pos = normal_size - filename_size;
+                        size_type filename_size = find_filename_size(normal.m_pathname, root_path_size, elem_end);
+                        size_type pos = elem_end - filename_size;
                         if (filename_size != 2u || normal.m_pathname[pos] != path::dot || normal.m_pathname[pos + 1] != path::dot)
                         {
-                            if (pos > root_path_size && detail::is_directory_separator(normal.m_pathname[pos - 1]))
-                                --pos;
+                            // Remove the cancelled filename, but leave the directory
+                            // separator preceding it in place
                             normal.m_pathname.erase(normal.m_pathname.begin() + pos, normal.m_pathname.end());
                             goto skip_append;
                         }
