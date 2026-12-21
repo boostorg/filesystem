@@ -21,6 +21,11 @@
   if their root names differ, if exactly one of them is absolute, or if `*this` has no root directory while `base` has one.
   On Windows, also if any filename in the relative path of either path can be interpreted as a root name.
   For example, `path("//host/share/a").lexically_relative("//host/share")` now returns an empty path.
+* [*v4:] `path::lexically_relative` no longer returns an empty path if the first elements of `*this` and `base` mismatch.
+  As in `std::filesystem`, the result is composed from the mismatched elements of `base`: for example,
+  `path("a/b").lexically_relative("c/d")` now returns `path("../../a/b")`. The empty-path corner cases also match
+  `std::filesystem`: `path("").lexically_relative("")` returns `path(".")`, `path("").lexically_relative("foo")`
+  returns `path("..")`, and `path("foo").lexically_relative("")` returns `path("foo")`.
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
   is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.

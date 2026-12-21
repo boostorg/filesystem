@@ -488,12 +488,12 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_relative_v4(path const& p,
         }
     }
 
-    // Element-mismatch algorithm, conditions (3.5)-(3.8)
+    // Element-mismatch algorithm, conditions (3.5)-(3.8). Note that, unlike in v3,
+    // there is no early return when the first elements mismatch: [fs.path.gen] has
+    // no such rule, and the construction in (3.8) applies to every input.
 
     path::iterator b = p.begin(), e = p.end(), base_b = base.begin(), base_e = base.end();
     std::pair< path::iterator, path::iterator > mm = detail::mismatch(b, e, base_b, base_e);
-    if (mm.first == b && mm.second == base_b)
-        return path();
     if (mm.first == e && mm.second == base_e)
         return detail::dot_path();
 

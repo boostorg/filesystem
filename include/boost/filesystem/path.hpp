@@ -1989,17 +1989,22 @@ public:
      *
      * \returns
      * \parblock
+     * Let `a` be the iterator to the first mismatched element of `*this` and `b` - to the first mismatched
+     * element of `base`. Let `n` be the number of `[filename]` elements in the half-open range [`b`, `base.end()`)
+     * that are not dot, dot-dot or empty minus the number of dot-dot elements in that range. Then the returned
+     * value is determined as follows:
+     *
      * - [<i>Since <b>v4</b>:</i>] `path()` if the root names of `*this` and `base` differ, if exactly one of
      *   them is absolute, if `*this` has no `[root-directory]` but `base` has one, or if any `[filename]` in
      *   the `relative_path()` of either path can be interpreted as a `[root-name]` (the last condition can
      *   only be met on Windows); or
-     * - `path()` if the first mismatched element of `*this` is equal to `begin()` or the first mismatched
-     *   element of `base` is equal to `base.begin()`, or
-     * - `path(".")` if the first mismatched element of `*this` is equal to `end()` and the first mismatched
-     *   element of `base` is equal to `base.end()`, or
-     * - An object of class `path` composed via application of `operator/=(path(".."))` for each element in
-     *   the half-open range [first mismatched element of `base`, `base.end()`), and then application of
-     *   `operator/=` for each element in the half-open range [first mismatched element of `*this`, `end()`).
+     * - [<i>Only in <b>v3</b>:</i>] `path()` if `a` is equal to `begin()` and the `b` is equal to `base.begin()`,
+     *   or
+     * - `path(".")` if `a` is equal to `end()` and `b` is equal to `base.end()`, or
+     * - `path()` if `n < 0`, or
+     * - `path(".")` if `n == 0` and `a == end() || a->empty()`, or
+     * - An object of class `path` composed as if via application of `operator/=(path(".."))` `n` times,
+     *   and then application of `operator/=` for each element in the half-open range [`a`, `end()`).
      * \endparblock
      *
      * \inline_example
@@ -2010,11 +2015,12 @@ public:
      * assert(path("a/b/c").lexically_relative("a") == "b/c");
      * assert(path("a/b/c").lexically_relative("a/b/c/x/y") ==  "../..");
      * assert(path("a/b/c").lexically_relative("a/b/c") ==  ".");
-     * assert(path("a/b").lexically_relative("c/d") ==  "");
+     * assert(path("a/b").lexically_relative("c/d") ==  "../../a/b"); // only in v4
      * \endcode
      *
-     * The above assertions will succeed. On Windows, the returned path's directory-separator characters will be
-     * backslashes rather than forward slashes, but that does not affect `path` equality.
+     * The above assertions will succeed in v4; in v3, the last one yields an empty path. On Windows, the returned
+     * path's directory-separator characters will be backslashes rather than forward slashes, but that does not
+     * affect `path` equality.
      * \endparblock
      *
      * \note If symlink following semantics are desired, use the operational function `relative()`.

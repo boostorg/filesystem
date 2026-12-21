@@ -28,12 +28,20 @@ void lexically_relative_test()
 {
     cout << "lexically_relative_test..." << endl;
 
-    BOOST_TEST(path("").lexically_relative("") == "");
+    BOOST_TEST(path("").lexically_relative("") == ".");
     BOOST_TEST(path("").lexically_relative("/foo") == "");
+#if defined(BOOST_FILESYSTEM_WINDOWS_API)
+    // On Windows, "/foo" is not absolute, which means the special case
+    // `p.is_absolute() != base.is_absolute()` does not trigger.
+    BOOST_TEST(path("/foo").lexically_relative("") == "/foo");
+#else
     BOOST_TEST(path("/foo").lexically_relative("") == "");
+#endif
     BOOST_TEST(path("/foo").lexically_relative("/foo") == ".");
-    BOOST_TEST(path("").lexically_relative("foo") == "");
-    BOOST_TEST(path("foo").lexically_relative("") == "");
+    BOOST_TEST(path("").lexically_relative("foo") == "..");
+    BOOST_TEST(path("foo").lexically_relative("") == "foo");
+    BOOST_TEST(path(".").lexically_relative("") == ".");
+    BOOST_TEST(path("").lexically_relative(".") == ".");
     BOOST_TEST(path("foo").lexically_relative("foo") == ".");
 
     BOOST_TEST(path("a/b/c").lexically_relative("a") == "b/c");
@@ -64,10 +72,13 @@ void lexically_relative_test()
     BOOST_TEST(path("/a/b/c").lexically_relative("/x/y") == "../../a/b/c");
     BOOST_TEST(path("/a/b/c").lexically_relative("/x/y/z") == "../../../a/b/c");
 
-    // paths unrelated
-    BOOST_TEST(path("a/b/c").lexically_relative("x") == "");
-    BOOST_TEST(path("a/b/c").lexically_relative("x/y") == "");
-    BOOST_TEST(path("a/b/c").lexically_relative("x/y/z") == "");
+    // paths unrelated: the result is constructed from the mismatched elements
+    BOOST_TEST(path("a/b/c").lexically_relative("x") == "../a/b/c");
+    BOOST_TEST(path("a/b/c").lexically_relative("x/y") == "../../a/b/c");
+    BOOST_TEST(path("a/b/c").lexically_relative("x/y/z") == "../../../a/b/c");
+    BOOST_TEST(path("a/b").lexically_relative("c/d") == "../../a/b");
+
+    // incompatible roots (exactly one path is absolute): empty path
     BOOST_TEST(path("a/b/c").lexically_relative("/x") == "");
     BOOST_TEST(path("a/b/c").lexically_relative("/x/y") == "");
     BOOST_TEST(path("a/b/c").lexically_relative("/x/y/z") == "");
@@ -101,9 +112,14 @@ void lexically_relative_test()
 #ifdef BOOST_FILESYSTEM_WINDOWS_API
     BOOST_TEST(path("c:\\y").lexically_relative("c:\\x") == "../y");
 #else
-    BOOST_TEST(path("c:\\y").lexically_relative("c:\\x") == "");
+    BOOST_TEST(path("c:\\y").lexically_relative("c:\\x") == "../c:\\y");
 #endif
+#ifdef BOOST_FILESYSTEM_WINDOWS_API
+    // different root names: incompatible roots, empty path
     BOOST_TEST(path("d:\\y").lexically_relative("c:\\x") == "");
+#else
+    BOOST_TEST(path("d:\\y").lexically_relative("c:\\x") == "../d:\\y");
+#endif
 
     //  From issue #1976
     BOOST_TEST(path("/foo/new").lexically_relative("/foo/bar") == "../new");
@@ -112,8 +128,8 @@ void lexically_relative_test()
 void lexically_proximate_test()
 {
     cout << "lexically_proximate_test..." << endl;
-    // paths unrelated
-    BOOST_TEST(path("a/b/c").lexically_proximate("x") == "a/b/c");
+    // paths unrelated: lexically_relative() is non-empty, so it is returned
+    BOOST_TEST(path("a/b/c").lexically_proximate("x") == "../a/b/c");
     // incompatible roots: lexically_relative() returns an empty path, so *this is returned
     BOOST_TEST(path("//host/share").lexically_proximate("//host/share/a") == "//host/share");
 }
