@@ -76,6 +76,22 @@ void lexically_relative_test()
     BOOST_TEST(path("//host/share1/a/b/c").lexically_relative("//host/share2/a/b/c") == "");
     BOOST_TEST(path("//host/share1/a/b/c").lexically_relative("//host/share2/d/e/f") == "");
 
+    // Incompatible roots produce an empty path. On POSIX and Windows, a root
+    // name without a root directory arises from a path beginning with two
+    // separators, e.g. "//host/share".
+    BOOST_TEST(path("//host").lexically_relative("//host/x") == "");
+    BOOST_TEST(path("//host").lexically_relative("//host2") == "");
+    BOOST_TEST(path("//host/share/a").lexically_relative("//host2/share/a") == "");
+    BOOST_TEST(path("//host/x/y").lexically_relative("//host/x") == "");
+    BOOST_TEST(path("//host/share").lexically_relative("//host/share/a") == "");
+    BOOST_TEST(path("//host/share/a").lexically_relative("//host/share") == "");
+
+#if defined(BOOST_FILESYSTEM_WINDOWS_API)
+    // A filename that can be interpreted as a root name also produces an empty
+    // path. This condition is vacuous on POSIX.
+    BOOST_TEST(path("a/c:").lexically_relative("a/b") == "");
+#endif
+
     // TODO: add some Windows-only test cases that probe presence or absence of
     // drive specifier-and root-directory
 
@@ -98,6 +114,8 @@ void lexically_proximate_test()
     cout << "lexically_proximate_test..." << endl;
     // paths unrelated
     BOOST_TEST(path("a/b/c").lexically_proximate("x") == "a/b/c");
+    // incompatible roots: lexically_relative() returns an empty path, so *this is returned
+    BOOST_TEST(path("//host/share").lexically_proximate("//host/share/a") == "//host/share");
 }
 
 } // unnamed namespace

@@ -17,6 +17,10 @@
   directory, since no such directory exists. For example, `path("/../foo").lexically_normal()` now returns `path("/foo")`.
 * [*v4:] `path::lexically_normal` no longer removes the directory separator preceding a filename cancelled by a dot-dot ("..")
   element. For example, `path("foo/bar/..").lexically_normal()` now returns `path("foo/")`.
+* [*v4:] `path::lexically_relative` now returns an empty path if the roots of `*this` and `base` are incompatible:
+  if their root names differ, if exactly one of them is absolute, or if `*this` has no root directory while `base` has one.
+  On Windows, also if any filename in the relative path of either path can be interpreted as a root name.
+  For example, `path("//host/share/a").lexically_relative("//host/share")` now returns an empty path.
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
   is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.

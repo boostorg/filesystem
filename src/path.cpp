@@ -417,6 +417,108 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v4(path const& p)
     return normal;
 }
 
+//  lexically_relative ---------------------------------------------------------------//
+
+BOOST_FILESYSTEM_DECL path path_algorithms::lexically_relative_v3(path const& p, path const& base)
+{
+    path::iterator b = p.begin(), e = p.end(), base_b = base.begin(), base_e = base.end();
+    std::pair< path::iterator, path::iterator > mm = detail::mismatch(b, e, base_b, base_e);
+    if (mm.first == b && mm.second == base_b)
+        return path();
+    if (mm.first == e && mm.second == base_e)
+        return detail::dot_path();
+
+    std::ptrdiff_t n = 0;
+    for (; mm.second != base_e; detail::path_algorithms::increment_v4(mm.second))
+    {
+        path const& elem = *mm.second;
+        if (detail::path_algorithms::compare_v4(elem, detail::dot_dot_path()) == 0)
+            --n;
+        else if (!elem.empty() && detail::path_algorithms::compare_v4(elem, detail::dot_path()) != 0)
+            ++n;
+    }
+    if (n < 0)
+        return path();
+    if (n == 0 && (mm.first == e || mm.first->empty()))
+        return detail::dot_path();
+
+    path tmp;
+    for (; n > 0; --n)
+        detail::path_algorithms::append_v4(tmp, detail::dot_dot_path());
+    for (; mm.first != e; detail::path_algorithms::increment_v4(mm.first))
+        detail::path_algorithms::append_v4(tmp, *mm.first);
+    return tmp;
+}
+
+BOOST_FILESYSTEM_DECL path path_algorithms::lexically_relative_v4(path const& p, path const& base)
+{
+    // Conditions (3.1)-(3.4): if the roots of the two paths are incompatible,
+    // no relative path can be formed between them.
+
+    // (3.1) root_name() != base.root_name()
+    if (path_algorithms::compare_v4(p.root_name(), base.root_name()) != 0)
+        return path();
+
+    // (3.2) is_absolute() != base.is_absolute()
+    if (p.is_absolute() != base.is_absolute())
+        return path();
+
+    // (3.3) !has_root_directory() && base.has_root_directory()
+    if (!p.has_root_directory() && base.has_root_directory())
+        return path();
+
+    // (3.4) Any filename in relative_path() of either path can be interpreted
+    // as a root-name. Note that, on POSIX, no filename in a relative path can
+    // be interpreted as a root-name, so this condition never triggers there.
+    {
+        path const rel = p.relative_path();
+        for (path::iterator it = rel.begin(), rel_end = rel.end(); it != rel_end;
+             path_algorithms::increment_v4(it))
+        {
+            if (path_algorithms::find_root_name_size(*it) > 0)
+                return path();
+        }
+
+        path const base_rel = base.relative_path();
+        for (path::iterator it = base_rel.begin(), base_rel_end = base_rel.end(); it != base_rel_end;
+             path_algorithms::increment_v4(it))
+        {
+            if (path_algorithms::find_root_name_size(*it) > 0)
+                return path();
+        }
+    }
+
+    // Element-mismatch algorithm, conditions (3.5)-(3.8)
+
+    path::iterator b = p.begin(), e = p.end(), base_b = base.begin(), base_e = base.end();
+    std::pair< path::iterator, path::iterator > mm = detail::mismatch(b, e, base_b, base_e);
+    if (mm.first == b && mm.second == base_b)
+        return path();
+    if (mm.first == e && mm.second == base_e)
+        return detail::dot_path();
+
+    std::ptrdiff_t n = 0;
+    for (; mm.second != base_e; detail::path_algorithms::increment_v4(mm.second))
+    {
+        path const& elem = *mm.second;
+        if (detail::path_algorithms::compare_v4(elem, detail::dot_dot_path()) == 0)
+            --n;
+        else if (!elem.empty() && detail::path_algorithms::compare_v4(elem, detail::dot_path()) != 0)
+            ++n;
+    }
+    if (n < 0)
+        return path();
+    if (n == 0 && (mm.first == e || mm.first->empty()))
+        return detail::dot_path();
+
+    path tmp;
+    for (; n > 0; --n)
+        detail::path_algorithms::append_v4(tmp, detail::dot_dot_path());
+    for (; mm.first != e; detail::path_algorithms::increment_v4(mm.first))
+        detail::path_algorithms::append_v4(tmp, *mm.first);
+    return tmp;
+}
+
 //  generic_path ---------------------------------------------------------------------//
 
 BOOST_FILESYSTEM_DECL path path_algorithms::generic_path_v3(path const& p)
@@ -972,39 +1074,6 @@ BOOST_FILESYSTEM_DECL path& path::replace_filename(path const& replacement)
     detail::path_algorithms::remove_filename_v4(*this);
     detail::path_algorithms::append_v4(*this, replacement.m_pathname.data(), replacement.m_pathname.data() + replacement.m_pathname.size());
     return *this;
-}
-
-//  lexical operations  --------------------------------------------------------------//
-
-BOOST_FILESYSTEM_DECL path path::lexically_relative(path const& base) const
-{
-    path::iterator b = begin(), e = end(), base_b = base.begin(), base_e = base.end();
-    std::pair< path::iterator, path::iterator > mm = detail::mismatch(b, e, base_b, base_e);
-    if (mm.first == b && mm.second == base_b)
-        return path();
-    if (mm.first == e && mm.second == base_e)
-        return detail::dot_path();
-
-    std::ptrdiff_t n = 0;
-    for (; mm.second != base_e; detail::path_algorithms::increment_v4(mm.second))
-    {
-        path const& p = *mm.second;
-        if (detail::path_algorithms::compare_v4(p, detail::dot_dot_path()) == 0)
-            --n;
-        else if (!p.empty() && detail::path_algorithms::compare_v4(p, detail::dot_path()) != 0)
-            ++n;
-    }
-    if (n < 0)
-        return path();
-    if (n == 0 && (mm.first == e || mm.first->empty()))
-        return detail::dot_path();
-
-    path tmp;
-    for (; n > 0; --n)
-        detail::path_algorithms::append_v4(tmp, detail::dot_dot_path());
-    for (; mm.first != e; detail::path_algorithms::increment_v4(mm.first))
-        detail::path_algorithms::append_v4(tmp, *mm.first);
-    return tmp;
 }
 
 } // namespace filesystem

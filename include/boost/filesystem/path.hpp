@@ -104,6 +104,9 @@ struct path_algorithms
     BOOST_FILESYSTEM_DECL static path lexically_normal_v3(path const& p);
     BOOST_FILESYSTEM_DECL static path lexically_normal_v4(path const& p);
 
+    BOOST_FILESYSTEM_DECL static path lexically_relative_v3(path const& p, path const& base);
+    BOOST_FILESYSTEM_DECL static path lexically_relative_v4(path const& p, path const& base);
+
     BOOST_FILESYSTEM_DECL static path generic_path_v3(path const& p);
     BOOST_FILESYSTEM_DECL static path generic_path_v4(path const& p);
 
@@ -1986,6 +1989,10 @@ public:
      *
      * \returns
      * \parblock
+     * - [<i>Since <b>v4</b>:</i>] `path()` if the root names of `*this` and `base` differ, if exactly one of
+     *   them is absolute, if `*this` has no `[root-directory]` but `base` has one, or if any `[filename]` in
+     *   the `relative_path()` of either path can be interpreted as a `[root-name]` (the last condition can
+     *   only be met on Windows); or
      * - `path()` if the first mismatched element of `*this` is equal to `begin()` or the first mismatched
      *   element of `base` is equal to `base.begin()`, or
      * - `path(".")` if the first mismatched element of `*this` is equal to `end()` and the first mismatched
@@ -2015,7 +2022,7 @@ public:
      * \note If normalization is needed to ensure consistent matching of elements, apply `lexically_normal()`
      *       to `*this`, `base`, or both.
      */
-    BOOST_FILESYSTEM_DECL path lexically_relative(path const& base) const;
+    path lexically_relative(path const& base) const;
 
     /*!
      * \returns If `lexically_relative(base)` returns a non-empty path, returns that path. Otherwise returns `*this`.
@@ -2957,6 +2964,11 @@ BOOST_FORCEINLINE bool path::has_filename() const
 BOOST_FORCEINLINE path path::lexically_normal() const
 {
     return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::lexically_normal)(*this);
+}
+
+BOOST_FORCEINLINE path path::lexically_relative(path const& base) const
+{
+    return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::lexically_relative)(*this, base);
 }
 
 BOOST_FORCEINLINE path path::generic_path() const

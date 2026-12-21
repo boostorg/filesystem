@@ -468,7 +468,7 @@ path relative(path const& p, path const& base, system::error_code* ec)
     path wc_p(detail::weakly_canonical_v4(p, cur_path, &local_ec));
     if (BOOST_UNLIKELY(!!local_ec))
         goto fail_local_ec;
-    return wc_p.lexically_relative(wc_base);
+    return path_algorithms::lexically_relative_v4(wc_p, wc_base);
 }
 
 BOOST_FILESYSTEM_DECL

@@ -40,6 +40,10 @@ should avoid using both v3 and v4 in the same application as this can lead to su
   directory, since no such directory exists. For example, `path("/../foo").lexically_normal()` now returns `path("/foo")`.
 * [member path::lexically_normal] no longer removes the directory separator preceding a filename cancelled by a dot-dot ("..")
   element. For example, `path("foo/bar/..").lexically_normal()` now returns `path("foo/")`.
+* [member path::lexically_relative] now returns an empty path if the roots of [*this] and [base] are incompatible:
+  if their root names differ, if exactly one of them is absolute, or if [*this] has no root directory while [base] has one.
+  On Windows, also if any filename in the relative path of either path can be interpreted as a root name.
+  For example, `path("//host/share/a").lexically_relative("//host/share")` now returns an empty path.
 * [member path::lexically_normal], [member path::make_preferred], [member path::generic_path] and similar methods no longer convert
   between forward and backward slashes in root names of the returned paths.
 * [member path::append] consider root name and root directory of the appended path. If the appended path is absolute, or root name
