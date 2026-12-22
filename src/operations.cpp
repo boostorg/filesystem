@@ -219,10 +219,10 @@ void copy(path const& from, path const& to, copy_options options, system::error_
                 path cur_dir = detail::current_path(ec);
                 if (ec && *ec)
                     return;
-                path abs_from = detail::absolute_v4(from.parent_path(), cur_dir, ec);
+                path abs_from = detail::absolute_v4(path_algorithms::parent_path_v4(from), cur_dir, ec);
                 if (ec && *ec)
                     return;
-                path abs_to = to.parent_path();
+                path abs_to = path_algorithms::parent_path_v4(to);
                 if (!abs_to.is_absolute())
                 {
                     abs_to = detail::absolute_v4(abs_to, cur_dir, ec);

@@ -131,7 +131,10 @@ struct path_algorithms
     BOOST_FILESYSTEM_DECL static string_type::size_type find_root_path_size(path const& p);
     BOOST_FILESYSTEM_DECL static substring find_root_directory(path const& p);
     BOOST_FILESYSTEM_DECL static substring find_relative_path(path const& p);
-    BOOST_FILESYSTEM_DECL static string_type::size_type find_parent_path_size(path const& p);
+    BOOST_FILESYSTEM_DECL static string_type::size_type find_parent_path_size_v3(path const& p);
+    BOOST_FILESYSTEM_DECL static string_type::size_type find_parent_path_size_v4(path const& p);
+    static path parent_path_v3(path const& p);
+    static path parent_path_v4(path const& p);
     BOOST_FILESYSTEM_DECL static string_type::size_type find_filename_v4_size(path const& p);
     BOOST_FILESYSTEM_DECL static string_type::size_type find_extension_v4_size(path const& p);
 
@@ -1411,7 +1414,8 @@ public:
     /*!
      * \brief Removes the trailing filename and directory separator.
      *
-     * \effects As if `*this = parent_path()`.
+     * \effects As if `*this = parent_path()`, except that in **v4** a path with no relative path is
+     *          erased entirely, while its `parent_path()` is `*this`.
      *
      * \note This function is similar to `path::remove_filename` from **v3**, but is also usable in **v4**.
      *
@@ -1532,7 +1536,7 @@ public:
     /*!
      * \returns `!parent_path().empty()`.
      */
-    bool has_parent_path() const { return detail::path_algorithms::find_parent_path_size(*this) > 0; }
+    bool has_parent_path() const;
 
     /*!
      * \returns `!filename().empty()`.
@@ -1851,9 +1855,10 @@ public:
     /*!
      * \brief Returns the path without the last component.
      *
-     * \returns `(empty() || begin() == --end()) ? path() : pp`, where `pp` is constructed as if by
+     * \returns **v3:** `(empty() || begin() == --end()) ? path() : pp`, where `pp` is constructed as if by
      *          starting with an empty `path` and successively applying `operator/=` for each element in
-     *          the range [`begin()`, `--end()`).
+     *          the range [`begin()`, `--end()`). **v4:** if `has_relative_path()` is false, `*this`;
+     *          otherwise, as **v3**.
      *
      * \inline_example
      * \parblock
@@ -1861,16 +1866,19 @@ public:
      * std::cout << path("/foo/bar.txt").parent_path(); // outputs "/foo"
      * std::cout << path("/foo/bar").parent_path();     // outputs "/foo"
      * std::cout << path("/foo/bar/").parent_path();    // outputs "/foo/bar"
-     * std::cout << path("/").parent_path();            // outputs ""
+     * std::cout << path("/").parent_path();            // outputs "/"
      * std::cout << path(".").parent_path();            // outputs ""
      * std::cout << path("..").parent_path();           // outputs ""
      * \endcode
+     *
+     * In **v4**, the fourth example outputs `"/"`: a path with no relative path is its own parent
+     * ([fs.path.decompose] paragraph 5); in **v3**, it outputs an empty path.
      *
      * See the last bullet item in the path iterators forward traversal order list
      * for why the `"/foo/bar/"` example doesn't output `"/foo"`.
      * \endparblock
      */
-    path parent_path() const { return path(m_pathname.c_str(), m_pathname.c_str() + detail::path_algorithms::find_parent_path_size(*this)); }
+    path parent_path() const;
 
     /*!
      * \brief Returns the last filename component of the path.
@@ -2826,6 +2834,18 @@ inline void path_algorithms::append_v4(path& left, path const& right)
     path_algorithms::append_v4(left, right.m_pathname.c_str(), right.m_pathname.c_str() + right.m_pathname.size());
 }
 
+inline path path_algorithms::parent_path_v3(path const& p)
+{
+    const string_type::size_type parent_size = path_algorithms::find_parent_path_size_v3(p);
+    return path(p.m_pathname.c_str(), p.m_pathname.c_str() + parent_size);
+}
+
+inline path path_algorithms::parent_path_v4(path const& p)
+{
+    const string_type::size_type parent_size = path_algorithms::find_parent_path_size_v4(p);
+    return path(p.m_pathname.c_str(), p.m_pathname.c_str() + parent_size);
+}
+
 } // namespace detail
 
 #if !defined(BOOST_FILESYSTEM_DOXYGEN)
@@ -2965,6 +2985,16 @@ BOOST_FORCEINLINE path path::extension() const
 BOOST_FORCEINLINE bool path::has_filename() const
 {
     return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::has_filename)(*this);
+}
+
+BOOST_FORCEINLINE path path::parent_path() const
+{
+    return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::parent_path)(*this);
+}
+
+BOOST_FORCEINLINE bool path::has_parent_path() const
+{
+    return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::find_parent_path_size)(*this) > 0;
 }
 
 BOOST_FORCEINLINE path path::lexically_normal() const

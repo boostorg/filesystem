@@ -220,7 +220,7 @@ void directory_iterator_increment(directory_iterator& it, system::error_code* ec
             {
                 boost::intrusive_ptr< detail::dir_itr_imp > imp;
                 imp.swap(it.m_imp);
-                path error_path(imp->dir_entry.path().parent_path()); // fix ticket #5900
+                path error_path(path_algorithms::parent_path_v4(imp->dir_entry.path())); // fix ticket #5900
                 if (!ec)
                     BOOST_FILESYSTEM_THROW(filesystem_error("boost::filesystem::directory_iterator::operator++", error_path, increment_ec));
 

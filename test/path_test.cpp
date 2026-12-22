@@ -1106,7 +1106,11 @@ void query_and_decomposition_tests()
     BOOST_TEST(path("/foo/bar.txt").parent_path() == "/foo");
     BOOST_TEST(path("/foo/bar").parent_path() == "/foo");
     BOOST_TEST(path("/foo/bar/").parent_path() == "/foo/bar");
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(path("/").parent_path() == "");
+#else
+    BOOST_TEST(path("/").parent_path() == "/");
+#endif
     BOOST_TEST(path(".").parent_path() == "");
     BOOST_TEST(path("..").parent_path() == "");
     BOOST_TEST(path("/foo/bar.txt").filename() == "bar.txt");
@@ -1176,7 +1180,11 @@ void query_and_decomposition_tests()
 
     p = q = "/";
     BOOST_TEST(p.relative_path().string() == "");
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(p.parent_path().string() == "");
+#else
+    BOOST_TEST(p.parent_path().string() == "/");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
     BOOST_TEST(p.filename() == "/");
@@ -1202,7 +1210,11 @@ void query_and_decomposition_tests()
     BOOST_TEST(!p.has_stem());
 #endif
     BOOST_TEST(!p.has_extension());
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     if (platform == "POSIX")
         BOOST_TEST(p.is_absolute());
     else
@@ -1210,7 +1222,11 @@ void query_and_decomposition_tests()
 
     p = q = "//";
     PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+    PATH_TEST_EQ(p.parent_path().string(), "//");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
     PATH_TEST_EQ(p.filename(), "//");
@@ -1236,12 +1252,20 @@ void query_and_decomposition_tests()
     BOOST_TEST(!p.has_stem());
 #endif
     BOOST_TEST(!p.has_extension());
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     BOOST_TEST(!p.is_absolute());
 
     p = q = "///";
     PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+    PATH_TEST_EQ(p.parent_path().string(), "///");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
     PATH_TEST_EQ(p.filename(), "/");
@@ -1267,7 +1291,11 @@ void query_and_decomposition_tests()
     BOOST_TEST(!p.has_stem());
 #endif
     BOOST_TEST(!p.has_extension());
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     if (platform == "POSIX")
         BOOST_TEST(p.is_absolute());
     else
@@ -1507,7 +1535,11 @@ void query_and_decomposition_tests()
     p = q = path("//net");
     PATH_TEST_EQ(p.string(), "//net");
     PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+    PATH_TEST_EQ(p.parent_path().string(), "//net");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.filename(), "//net");
 #else
@@ -1530,12 +1562,20 @@ void query_and_decomposition_tests()
 #else
     BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     BOOST_TEST(!p.is_absolute());
 
     p = q = path("//net/");
     BOOST_TEST(p.relative_path().string() == "");
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(p.parent_path().string() == "");
+#else
+    BOOST_TEST(p.parent_path().string() == "//net/");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.filename(), "//net/");
 #else
@@ -1558,12 +1598,20 @@ void query_and_decomposition_tests()
 #else
     BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     BOOST_TEST(!p.is_absolute());
 
     p = q = path("//net/foo");
     BOOST_TEST(p.relative_path().string() == "");
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(p.parent_path().string() == "");
+#else
+    BOOST_TEST(p.parent_path().string() == "//net/foo");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
     PATH_TEST_EQ(p.filename(), "//net/foo");
 #else
@@ -1586,8 +1634,23 @@ void query_and_decomposition_tests()
 #else
     BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
     BOOST_TEST(!p.has_parent_path());
+#else
+    BOOST_TEST(p.has_parent_path());
+#endif
     BOOST_TEST(!p.is_absolute());
+
+    //  v4: a path with no relative path is its own parent ([fs.path.decompose] paragraph 5),
+    //  even when it ends with a directory separator
+    p = q = path("//net/foo/");
+    BOOST_TEST(p.relative_path().string() == "");
+#if BOOST_FILESYSTEM_VERSION == 3
+    BOOST_TEST(p.parent_path().string() == "//net/foo");
+#else
+    BOOST_TEST(p.parent_path().string() == "//net/foo/");
+#endif
+    BOOST_TEST(p.has_parent_path());
 
     p = q = path("//net/foo/bar");
     BOOST_TEST(p.relative_path().string() == "bar");
@@ -1639,7 +1702,11 @@ void query_and_decomposition_tests()
     {
         p = q = path("\\\\?\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\?\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\\\?\\");
@@ -1665,12 +1732,20 @@ void query_and_decomposition_tests()
         BOOST_TEST(!p.has_stem());
 #endif
         BOOST_TEST(!p.has_extension());
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\\\.\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\.\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\\\.\\");
@@ -1698,12 +1773,20 @@ void query_and_decomposition_tests()
         BOOST_TEST(!p.has_stem());
         BOOST_TEST(!p.has_extension());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\??\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\??\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\??\\");
@@ -1729,12 +1812,20 @@ void query_and_decomposition_tests()
         BOOST_TEST(!p.has_stem());
 #endif
         BOOST_TEST(!p.has_extension());
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("c:");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "c:");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "c:");
@@ -1754,12 +1845,20 @@ void query_and_decomposition_tests()
 #else
         BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\\\?\\c:");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\?\\c:");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\\\?\\c:");
@@ -1779,12 +1878,20 @@ void query_and_decomposition_tests()
 #else
         BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\\\.\\c:");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\.\\c:");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\\\.\\c:");
@@ -1804,12 +1911,20 @@ void query_and_decomposition_tests()
 #else
         BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\??\\c:");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\??\\c:");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\??\\c:");
@@ -1829,7 +1944,11 @@ void query_and_decomposition_tests()
 #else
         BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("c:foo");
@@ -1914,7 +2033,11 @@ void query_and_decomposition_tests()
 
         p = q = path("c:/");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "c:");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "c:/");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "/");
@@ -1939,7 +2062,11 @@ void query_and_decomposition_tests()
 
         p = q = path("\\\\?\\c:\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "\\\\?\\c:");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\?\\c:\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\");
@@ -1964,7 +2091,11 @@ void query_and_decomposition_tests()
 
         p = q = path("\\\\.\\c:\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "\\\\.\\c:");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\\\.\\c:\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\");
@@ -1989,7 +2120,11 @@ void query_and_decomposition_tests()
 
         p = q = path("\\??\\c:\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "\\??\\c:");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\??\\c:\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\");
@@ -2014,7 +2149,11 @@ void query_and_decomposition_tests()
 
         p = q = path("\\Global??\\c:\\");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "\\Global??\\c:");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "\\Global??\\c:\\");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "\\");
@@ -2191,7 +2330,11 @@ void query_and_decomposition_tests()
 
         p = q = path("prn:");
         PATH_TEST_EQ(p.relative_path().string(), "");
+#if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(p.parent_path().string(), "");
+#else
+        PATH_TEST_EQ(p.parent_path().string(), "prn:");
+#endif
 #if BOOST_FILESYSTEM_VERSION == 3
         PATH_TEST_EQ(q.remove_filename().string(), p.parent_path().string());
         PATH_TEST_EQ(p.filename(), "prn:");
@@ -2211,7 +2354,11 @@ void query_and_decomposition_tests()
 #else
         BOOST_TEST(!p.has_filename());
 #endif
+#if BOOST_FILESYSTEM_VERSION == 3
         BOOST_TEST(!p.has_parent_path());
+#else
+        BOOST_TEST(p.has_parent_path());
+#endif
         BOOST_TEST(!p.is_absolute());
 
         p = q = path("\\\\net\\foo\\\\\\bar");

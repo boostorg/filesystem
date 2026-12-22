@@ -841,7 +841,17 @@ void test_decompositions()
     CHECK(path("/foo").relative_path().string() == "foo");
 
     CHECK(path("").parent_path().string() == "");
+#if BOOST_FILESYSTEM_VERSION == 3
     CHECK(path("/").parent_path().string() == "");
+    CHECK(!path("/").has_parent_path());
+#else
+    CHECK(path("/").parent_path().string() == "/");
+    CHECK(path("/").has_parent_path());
+    //  UNC root-names are treated as roots on all platforms; a root is its own parent,
+    //  so a non-empty root has a parent
+    CHECK(path("//netname/foo.doo").parent_path().string() == "//netname/foo.doo");
+    CHECK(path("//netname/foo.doo").has_parent_path());
+#endif
     CHECK(path("/foo").parent_path().string() == "/");
     CHECK(path("/foo/bar").parent_path().string() == "/foo");
 
@@ -882,12 +892,13 @@ void test_queries()
     CHECK(p2.has_root_name());
     CHECK(!p2.has_root_directory());
     CHECK(!p2.has_relative_path());
-    CHECK(!p2.has_parent_path());
 #if BOOST_FILESYSTEM_VERSION == 3
+    CHECK(!p2.has_parent_path());
     CHECK(p2.has_filename());
     CHECK(p2.has_stem());
     CHECK(p2.has_extension());
 #else
+    CHECK(p2.has_parent_path());
     CHECK(!p2.has_filename());
     CHECK(!p2.has_stem());
     CHECK(!p2.has_extension());

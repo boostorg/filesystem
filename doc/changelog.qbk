@@ -26,6 +26,11 @@
   `path("a/b").lexically_relative("c/d")` now returns `path("../../a/b")`. The empty-path corner cases also match
   `std::filesystem`: `path("").lexically_relative("")` returns `path(".")`, `path("").lexically_relative("foo")`
   returns `path("..")`, and `path("foo").lexically_relative("")` returns `path("foo")`.
+* [*v4:] `path::parent_path` now returns `*this` if the path has no relative path, as in `std::filesystem`.
+  For example, `path("/").parent_path()` now returns `path("/")`. UNC root-names, such as `path("//host/share")`,
+  are treated as roots of a filesystem on all platforms, and are their own parents.
+  `path::has_parent_path` is defined as `!parent_path().empty()`, as in `std::filesystem`, so it now returns
+  `true` for non-empty root paths such as `path("/")` in v4; in v3 it returned `false` for them.
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
   is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.

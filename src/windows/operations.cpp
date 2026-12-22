@@ -1811,7 +1811,7 @@ space_info space(path const& p, system::error_code* ec)
                 return info;
         }
 
-        dir_path = dir_path.parent_path();
+        dir_path = path_algorithms::parent_path_v4(dir_path);
         if (dir_path.empty())
         {
             // The original path was just a filename, which is a relative path wrt. current directory

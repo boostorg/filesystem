@@ -915,7 +915,7 @@ BOOST_FILESYSTEM_DECL path_algorithms::substring path_algorithms::find_relative_
     return rel_path;
 }
 
-BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_parent_path_size(path const& p)
+BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_parent_path_size_v3(path const& p)
 {
     const size_type size = p.m_pathname.size();
     size_type root_name_size = 0;
@@ -950,6 +950,17 @@ BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::f
     }
 
     return end_pos;
+}
+
+BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_parent_path_size_v4(path const& p)
+{
+    // If the path has no relative path, its parent path is the path itself ([fs.path.decompose] paragraph 5).
+    // Note that this includes UNC root-names (e.g. "//host/share"), which are treated as the root
+    // of a filesystem on all platforms (see find_root_directory_start()).
+    if (path_algorithms::find_relative_path(p).size == 0u)
+        return p.m_pathname.size();
+
+    return path_algorithms::find_parent_path_size_v3(p);
 }
 
 BOOST_FILESYSTEM_DECL path path_algorithms::filename_v3(path const& p)
@@ -1057,7 +1068,7 @@ BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::f
 
 BOOST_FILESYSTEM_DECL path& path::remove_filename_and_trailing_separators()
 {
-    size_type end_pos = detail::path_algorithms::find_parent_path_size(*this);
+    size_type end_pos = detail::path_algorithms::find_parent_path_size_v3(*this);
     m_pathname.erase(m_pathname.begin() + end_pos, m_pathname.end());
     return *this;
 }

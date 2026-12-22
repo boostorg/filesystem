@@ -49,6 +49,11 @@ should avoid using both v3 and v4 in the same application as this can lead to su
   `path("a/b").lexically_relative("c/d")` now returns `path("../../a/b")`. The empty-path corner cases now match
   std::filesystem as well: `path("").lexically_relative("")` returns `path(".")`, `path("").lexically_relative("foo")`
   returns `path("..")`, and `path("foo").lexically_relative("")` returns `path("foo")`.
+* [member path::parent_path] now returns `*this` if the path has no relative path, as in C++17 std::filesystem.
+  For example, `path("/").parent_path()` now returns `path("/")`. UNC root-names, such as `path("//host/share")`,
+  are treated as roots of a filesystem on all platforms, and are their own parents.
+  [member path::has_parent_path] is defined as `!parent_path().empty()`, as in std::filesystem, so it now
+  returns `true` for non-empty root paths such as `path("/")` in v4; in v3 it returned `false` for them.
 * [member path::lexically_normal], [member path::make_preferred], [member path::generic_path] and similar methods no longer convert
   between forward and backward slashes in root names of the returned paths.
 * [member path::append] consider root name and root directory of the appended path. If the appended path is absolute, or root name
