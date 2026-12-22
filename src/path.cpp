@@ -883,8 +883,9 @@ BOOST_FILESYSTEM_DECL path_algorithms::substring path_algorithms::find_root_dire
 {
     substring root_dir;
     size_type root_name_size = 0;
-    root_dir.pos = find_root_directory_start(p.m_pathname.c_str(), p.m_pathname.size(), root_name_size);
-    root_dir.size = static_cast< std::size_t >(root_dir.pos < p.m_pathname.size());
+    size_type root_dir_pos = find_root_directory_start(p.m_pathname.c_str(), p.m_pathname.size(), root_name_size);
+    root_dir.ptr = p.m_pathname.c_str() + root_dir_pos;
+    root_dir.size = static_cast< size_type >(root_dir_pos < p.m_pathname.size());
     return root_dir;
 }
 
@@ -907,7 +908,7 @@ BOOST_FILESYSTEM_DECL path_algorithms::substring path_algorithms::find_relative_
     }
 
     substring rel_path;
-    rel_path.pos = size;
+    rel_path.ptr = p.m_pathname.c_str() + size;
     rel_path.size = p.m_pathname.size() - size;
 
     return rel_path;

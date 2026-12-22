@@ -75,15 +75,15 @@ class path_reverse_iterator;
 
 struct path_algorithms
 {
+    using value_type = path_traits::path_native_char_type;
+    using string_type = std::basic_string< value_type >;
+
     // A struct that denotes a contiguous range of characters in a string. A lightweight alternative to string_view.
     struct substring
     {
-        std::size_t pos;
-        std::size_t size;
+        const value_type* ptr;
+        string_type::size_type size;
     };
-
-    using value_type = path_traits::path_native_char_type;
-    using string_type = std::basic_string< value_type >;
 
     static bool has_filename_v3(path const& p);
     static bool has_filename_v4(path const& p);
@@ -1837,8 +1837,7 @@ public:
     path root_directory() const
     {
         detail::path_algorithms::substring root_dir = detail::path_algorithms::find_root_directory(*this);
-        const value_type* p = m_pathname.c_str() + root_dir.pos;
-        return path(p, p + root_dir.size);
+        return path(root_dir.ptr, root_dir.ptr + root_dir.size);
     }
 
     /*!
@@ -1848,8 +1847,7 @@ public:
     path relative_path() const
     {
         detail::path_algorithms::substring rel_path = detail::path_algorithms::find_relative_path(*this);
-        const value_type* p = m_pathname.c_str() + rel_path.pos;
-        return path(p, p + rel_path.size);
+        return path(rel_path.ptr, rel_path.ptr + rel_path.size);
     }
 
     /*!
