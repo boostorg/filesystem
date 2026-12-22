@@ -726,11 +726,10 @@ BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v3
 {
     for (; first1 != last1 && first2 != last2;)
     {
-        if (first1->native() < first2->native())
-            return -1;
-        if (first2->native() < first1->native())
-            return 1;
-        BOOST_ASSERT(first2->native() == first1->native());
+        const int cmp = first1->native().compare(first2->native());
+        if (cmp != 0)
+            return cmp;
+
         path_algorithms::increment_v3(first1);
         path_algorithms::increment_v3(first2);
     }
@@ -747,11 +746,10 @@ BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v4
 {
     for (; first1 != last1 && first2 != last2;)
     {
-        if (first1->native() < first2->native())
-            return -1;
-        if (first2->native() < first1->native())
-            return 1;
-        BOOST_ASSERT(first2->native() == first1->native());
+        const int cmp = first1->native().compare(first2->native());
+        if (cmp != 0)
+            return cmp;
+
         path_algorithms::increment_v4(first1);
         path_algorithms::increment_v4(first2);
     }
