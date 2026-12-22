@@ -826,7 +826,7 @@ BOOST_FILESYSTEM_DECL void path_algorithms::remove_filename_v3(path& p)
 
 BOOST_FILESYSTEM_DECL void path_algorithms::remove_filename_v4(path& p)
 {
-    size_type filename_size = path_algorithms::find_filename_v4_size(p);
+    size_type filename_size = path_algorithms::find_filename_size_v4(p);
     p.m_pathname.erase(p.m_pathname.begin() + (p.m_pathname.size() - filename_size), p.m_pathname.end());
 }
 
@@ -848,7 +848,7 @@ BOOST_FILESYSTEM_DECL void path_algorithms::replace_extension_v3(path& p, path c
 BOOST_FILESYSTEM_DECL void path_algorithms::replace_extension_v4(path& p, path const& new_extension)
 {
     // erase existing extension, including the dot, if any
-    size_type ext_pos = p.m_pathname.size() - path_algorithms::find_extension_v4_size(p);
+    size_type ext_pos = p.m_pathname.size() - path_algorithms::find_extension_size_v4(p);
     p.m_pathname.erase(p.m_pathname.begin() + ext_pos, p.m_pathname.end());
 
     if (!new_extension.empty())
@@ -993,7 +993,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::filename_v3(path const& p)
     return path(ptr, ptr + filename_size);
 }
 
-BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_filename_v4_size(path const& p)
+BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_filename_size_v4(path const& p)
 {
     const size_type size = p.m_pathname.size();
     size_type root_name_size = 0;
@@ -1034,7 +1034,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::extension_v3(path const& p)
     return pos == string_type::npos ? path() : path(name.m_pathname.c_str() + pos);
 }
 
-BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_extension_v4_size(path const& p)
+BOOST_FILESYSTEM_DECL path_algorithms::string_type::size_type path_algorithms::find_extension_size_v4(path const& p)
 {
     const size_type size = p.m_pathname.size();
     size_type root_name_size = 0;

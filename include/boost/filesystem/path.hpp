@@ -135,8 +135,8 @@ struct path_algorithms
     BOOST_FILESYSTEM_DECL static string_type::size_type find_parent_path_size_v4(path const& p);
     static path parent_path_v3(path const& p);
     static path parent_path_v4(path const& p);
-    BOOST_FILESYSTEM_DECL static string_type::size_type find_filename_v4_size(path const& p);
-    BOOST_FILESYSTEM_DECL static string_type::size_type find_extension_v4_size(path const& p);
+    BOOST_FILESYSTEM_DECL static string_type::size_type find_filename_size_v4(path const& p);
+    BOOST_FILESYSTEM_DECL static string_type::size_type find_extension_size_v4(path const& p);
 
     BOOST_FILESYSTEM_DECL static int lex_compare_v3
     (
@@ -2810,12 +2810,12 @@ inline bool path_algorithms::has_filename_v3(path const& p)
 
 inline bool path_algorithms::has_filename_v4(path const& p)
 {
-    return path_algorithms::find_filename_v4_size(p) > 0;
+    return path_algorithms::find_filename_size_v4(p) > 0;
 }
 
 inline path path_algorithms::filename_v4(path const& p)
 {
-    string_type::size_type filename_size = path_algorithms::find_filename_v4_size(p);
+    string_type::size_type filename_size = path_algorithms::find_filename_size_v4(p);
     string_type::size_type pos = p.m_pathname.size() - filename_size;
     const value_type* ptr = p.m_pathname.c_str() + pos;
     return path(ptr, ptr + filename_size);
@@ -2823,7 +2823,7 @@ inline path path_algorithms::filename_v4(path const& p)
 
 inline path path_algorithms::extension_v4(path const& p)
 {
-    string_type::size_type extension_size = path_algorithms::find_extension_v4_size(p);
+    string_type::size_type extension_size = path_algorithms::find_extension_size_v4(p);
     string_type::size_type pos = p.m_pathname.size() - extension_size;
     const value_type* ptr = p.m_pathname.c_str() + pos;
     return path(ptr, ptr + extension_size);
