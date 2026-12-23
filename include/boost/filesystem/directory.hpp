@@ -24,6 +24,9 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#include <compare>
+#endif
 
 #include <boost/assert.hpp>
 #include <boost/detail/bitmask.hpp>
@@ -915,6 +918,11 @@ public:
      */
     bool operator==(directory_entry const& rhs) const noexcept { return m_path == rhs.m_path; }
 
+#if defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON) || defined(BOOST_FILESYSTEM_DOXYGEN)
+
+    // In C++20, the following operators are provided through operator rewriting and operator<=>.
+    // This is why they are only enabled when operator<=> is not available.
+
     /*!
      * \brief Compares two directory entries for inequivalence.
      *
@@ -959,6 +967,23 @@ public:
      * \returns `this->path() >= rhs.path()`.
      */
     bool operator>=(directory_entry const& rhs) const noexcept { return m_path >= rhs.m_path; }
+
+#endif // defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON) || defined(BOOST_FILESYSTEM_DOXYGEN)
+
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON) || defined(BOOST_FILESYSTEM_DOXYGEN)
+
+    /*!
+     * \brief Compares two directory entries.
+     *
+     * \note Only provided since C++20.
+     *
+     * \param rhs Directory entry to compare with.
+     *
+     * \returns `this->path() <=> rhs.path()`.
+     */
+    std::strong_ordering operator<=>(directory_entry const& rhs) const noexcept { return m_path <=> rhs.m_path; }
+
+#endif // !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON) || defined(BOOST_FILESYSTEM_DOXYGEN)
 
 #if !defined(BOOST_FILESYSTEM_DOXYGEN)
 private:

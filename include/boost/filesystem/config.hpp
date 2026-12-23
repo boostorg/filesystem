@@ -163,6 +163,10 @@ BOOST_PRAGMA_MESSAGE("Boost.Filesystem: Platform API mismatch between Boost.Syst
 #define BOOST_FILESYSTEM_DETAIL_NO_CXX11_MOVABLE_FSTREAMS
 #endif
 
+#if !(defined(__cpp_impl_three_way_comparison) && (__cpp_impl_three_way_comparison >= 201907L) && !defined(BOOST_NO_CXX20_HDR_COMPARE))
+#define BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON
+#endif
+
 #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW) && \
     (\
         (defined(BOOST_DINKUMWARE_STDLIB) && defined(_HAS_CXX23) && (_HAS_CXX23 != 0) && defined(_MSVC_STL_UPDATE) && (_MSVC_STL_UPDATE < 202208L)) || \

@@ -13,6 +13,7 @@
 * Fixed `hash_value(path)` to ignore redundant directory separators, so that paths that compare equal (e.g. `path("foo/bar")` and `path("foo//bar")`) now always
   produce the same hash value, satisfying the documented equality contract. The root name, if any, is hashed as-is and its separators are not collapsed.
   On Windows, the separator style is normalized as well. Note that the hash values produced may differ from those of previous releases.
+* Added support for C++20 three-way comparisons for `path` and `directory_entry`.
 * Comparisons between paths, including `path::compare` and comparison operators, and between `directory_entry` objects, are made `noexcept`. Note that comparisons
   that require conversion from a path source (e.g. comparisons or paths with strings) are still not `noexcept` and may throw. ([github_issue 256])
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`

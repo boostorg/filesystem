@@ -52,6 +52,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/exception.hpp>
+#include <boost/filesystem/config.hpp>
 
 #include <boost/config.hpp>
 #include <boost/next_prior.hpp>
@@ -64,6 +65,9 @@
 #include <cstring>
 #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
 #include <string_view>
+#endif
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#include <compare>
 #endif
 #include <boost/core/lightweight_test.hpp>
 #include <boost/detail/lightweight_main.hpp>
@@ -3318,6 +3322,18 @@ void lexically_normal_tests()
 
 //  compare_tests  -------------------------------------------------------------------//
 
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#define THREE_WAY_COMPARE_TEST(pth1, pth2)\
+    BOOST_TEST((fs::path(pth1) <=> pth1) == std::strong_ordering::equal);\
+    BOOST_TEST((pth1 <=> fs::path(pth1)) == std::strong_ordering::equal);\
+    BOOST_TEST((fs::path(pth1) <=> pth2) == std::strong_ordering::less);\
+    BOOST_TEST((pth1 <=> fs::path(pth2)) == std::strong_ordering::less);\
+    BOOST_TEST((fs::path(pth2) <=> pth1) == std::strong_ordering::greater);\
+    BOOST_TEST((pth2 <=> fs::path(pth1)) == std::strong_ordering::greater);
+#else
+#define THREE_WAY_COMPARE_TEST(pth1, pth2)
+#endif
+
 #define COMPARE_TEST(pth1, pth2)\
     {\
         BOOST_TEST_EQ(fs::path(pth1).compare(pth1), 0);\
@@ -3335,6 +3351,7 @@ void lexically_normal_tests()
         BOOST_TEST(pth1 <= fs::path(pth2));\
         BOOST_TEST(fs::path(pth1) >= pth1);\
         BOOST_TEST(pth2 >= fs::path(pth1));\
+        THREE_WAY_COMPARE_TEST(pth1, pth2)\
     }
 
 void compare_tests()

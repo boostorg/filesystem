@@ -26,6 +26,9 @@
 #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
 #include <string_view>
 #endif
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#include <compare>
+#endif
 #include <boost/assert.hpp>
 #include <boost/iterator/iterator_facade.hpp>
 #include <boost/iterator/iterator_categories.hpp>
@@ -2291,6 +2294,30 @@ BOOST_FORCEINLINE typename std::enable_if<
     return lhs.compare(rhs) == 0;
 }
 
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+
+BOOST_FORCEINLINE std::strong_ordering operator<=>(path const& lhs, path const& rhs) noexcept
+{
+    return lhs.compare(rhs) <=> 0;
+}
+
+template< typename Path, typename Source >
+BOOST_FORCEINLINE typename std::enable_if<
+    detail::conjunction<
+        std::is_same< Path, path >,
+        detail::path_traits::is_convertible_to_path_source< typename std::remove_cv< Source >::type >
+    >::value,
+    std::strong_ordering
+>::type operator<=>(Path const& lhs, Source const& rhs)
+{
+    return lhs.compare(rhs) <=> 0;
+}
+
+#else // !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+
+// In C++20, the following operators are provided through operator rewriting and operator<=>.
+// This is why they are only enabled when operator<=> is not available.
+
 template< typename Source, typename Path >
 BOOST_FORCEINLINE typename std::enable_if<
     detail::conjunction<
@@ -2448,6 +2475,8 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) <= 0;
 }
 
+#endif // !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+
 #else // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 //! \name path comparison
@@ -2578,6 +2607,24 @@ bool operator>=(path const& lhs, Source const& rhs);
  */
 template< typename Source >
 bool operator>=(Source const& lhs, path const& rhs);
+
+/*!
+ * \returns `lhs.compare(rhs) <=> 0`.
+ *
+ * \note Only provided since C++20.
+ *
+ * \sa \ref path::compare.
+ */
+std::strong_ordering operator<=>(path const& lhs, path const& rhs) noexcept;
+/*!
+ * \returns `lhs.compare(rhs) <=> 0`.
+ *
+ * \note Only provided since C++20. The reverse operator is provided through C++20 operator rewriting.
+ *
+ * \sa \ref path::compare.
+ */
+template< typename Source >
+std::strong_ordering operator<=>(path const& lhs, Source const& rhs);
 
 /*!
  * \brief Tests whether the two sequences of path elements are lexicographically equal.

@@ -24,6 +24,7 @@
 #include <boost/filesystem/exception.hpp>
 #include <boost/filesystem/file_status.hpp>
 #include <boost/filesystem/fstream.hpp> // for BOOST_FILESYSTEM_C_STR
+#include <boost/filesystem/config.hpp>
 
 #include <boost/config.hpp>
 #include <boost/cerrno.hpp>
@@ -47,6 +48,9 @@ using std::endl;
 #include <string>
 #include <vector>
 #include <algorithm>
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#include <compare>
+#endif
 #include <cstring> // for strncmp, etc.
 #include <ctime>
 #include <cstdlib> // for system(), getenv(), etc.
@@ -2405,6 +2409,35 @@ void symlink_is_empty_tests()
 
 //  directory_entry_tests  ----------------------------------------------------//
 
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+#define THREE_WAY_COMPARE_TEST(pth1, pth2)\
+    BOOST_TEST((fs::directory_entry(pth1) <=> pth1) == std::strong_ordering::equal);\
+    BOOST_TEST((pth1 <=> fs::directory_entry(pth1)) == std::strong_ordering::equal);\
+    BOOST_TEST((fs::directory_entry(pth1) <=> pth2) == std::strong_ordering::less);\
+    BOOST_TEST((pth1 <=> fs::directory_entry(pth2)) == std::strong_ordering::less);\
+    BOOST_TEST((fs::directory_entry(pth2) <=> pth1) == std::strong_ordering::greater);\
+    BOOST_TEST((pth2 <=> fs::directory_entry(pth1)) == std::strong_ordering::greater);
+#else
+#define THREE_WAY_COMPARE_TEST(pth1, pth2)
+#endif
+
+#define COMPARE_TEST(pth1, pth2)\
+    {\
+        BOOST_TEST(fs::directory_entry(pth1) == pth1);\
+        BOOST_TEST(pth1 == fs::directory_entry(pth1));\
+        BOOST_TEST(fs::directory_entry(pth1) != pth2);\
+        BOOST_TEST(pth1 != fs::directory_entry(pth2));\
+        BOOST_TEST(fs::directory_entry(pth1) < pth2);\
+        BOOST_TEST(pth1 < fs::directory_entry(pth2));\
+        BOOST_TEST(fs::directory_entry(pth2) > pth1);\
+        BOOST_TEST(pth2 > fs::path(pth1));\
+        BOOST_TEST(fs::path(pth1) <= pth1);\
+        BOOST_TEST(pth1 <= fs::path(pth2));\
+        BOOST_TEST(fs::path(pth1) >= pth1);\
+        BOOST_TEST(pth2 >= fs::path(pth1));\
+        THREE_WAY_COMPARE_TEST(pth1, pth2)\
+    }
+
 void directory_entry_tests()
 {
     cout << "directory_entry_tests..." << endl;
@@ -2486,6 +2519,22 @@ void directory_entry_tests()
     BOOST_TEST(ec);
     BOOST_TEST_EQ(nonexistent_entry.path(), nonexistent_file);
 #endif
+
+    // Comparison tests
+    {
+        fs::directory_entry reg_entry2 = reg_entry;
+        BOOST_TEST(reg_entry == reg_entry2);
+        BOOST_TEST(reg_entry != nonexistent_entry);
+        BOOST_TEST(nonexistent_entry < reg_entry);
+        BOOST_TEST(reg_entry > nonexistent_entry);
+        BOOST_TEST(nonexistent_entry <= reg_entry);
+        BOOST_TEST(reg_entry >= nonexistent_entry);
+#if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
+        BOOST_TEST((reg_entry <=> reg_entry2) == std::strong_ordering::equal);
+        BOOST_TEST((nonexistent_entry <=> reg_entry) == std::strong_ordering::less);
+        BOOST_TEST((reg_entry <=> nonexistent_entry) == std::strong_ordering::greater);
+#endif
+    }
 
     fs::remove(reg_file);
 }
