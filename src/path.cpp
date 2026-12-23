@@ -798,12 +798,26 @@ BOOST_FILESYSTEM_DECL int path_algorithms::compare_v4(path const& left, path con
     if (left_has_root_dir != right_has_root_dir)
         return left_has_root_dir ? 1 : -1;
 
-    // The roots match, so only the relative path elements can differ.
-    substring element1 = first_element(left.m_pathname);
-    substring element2 = first_element(right.m_pathname);
+    // The roots match, so only the relative path elements can differ. Skip root name and root directory.
+    size_type left_pos = left_root_name_size;
+    size_type right_pos = right_root_name_size;
+    if (left_has_root_dir)
+    {
+        // Skip root directory and any duplicate separators
+        left_pos = skip_separators(left.m_pathname, left_root_dir_pos + 1);
+        right_pos = skip_separators(right.m_pathname, right_root_dir_pos + 1);
+    }
+
+    const value_type* const left_rel_path = left.m_pathname.c_str() + left_pos;
+    const value_type* const right_rel_path = right.m_pathname.c_str() + right_pos;
+
+    // Find the first element of the relative path
+    substring left_element = { left_rel_path, find_separator(left_rel_path, left.m_pathname.size() - left_pos) };
+    substring right_element = { right_rel_path, find_separator(right_rel_path, right.m_pathname.size() - right_pos) };
+
     return path_algorithms::lex_compare_v4(
-        left, 0, element1, left.m_pathname.size(),
-        right, 0, element2, right.m_pathname.size());
+        left, left_pos, left_element, left.m_pathname.size(),
+        right, right_pos, right_element, right.m_pathname.size());
 }
 
 //  append_separator_if_needed  ------------------------------------------------------//
