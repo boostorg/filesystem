@@ -149,10 +149,14 @@ struct path_algorithms
         path_impl::path_iterator first2, path_impl::path_iterator const& last2
     );
 
-    BOOST_FILESYSTEM_DECL static void increment_v3(path_impl::path_iterator& it);
-    BOOST_FILESYSTEM_DECL static void increment_v4(path_impl::path_iterator& it);
-    BOOST_FILESYSTEM_DECL static void decrement_v3(path_impl::path_iterator& it);
-    BOOST_FILESYSTEM_DECL static void decrement_v4(path_impl::path_iterator& it);
+    BOOST_FILESYSTEM_DECL static void increment_v3(path const& p, string_type::size_type& pos, substring& element) noexcept;
+    BOOST_FILESYSTEM_DECL static void increment_v4(path const& p, string_type::size_type& pos, substring& element) noexcept;
+    BOOST_FILESYSTEM_DECL static void decrement_v3(path const& p, string_type::size_type& pos, substring& element) noexcept;
+    BOOST_FILESYSTEM_DECL static void decrement_v4(path const& p, string_type::size_type& pos, substring& element) noexcept;
+    static void increment_v3(path_impl::path_iterator& it);
+    static void increment_v4(path_impl::path_iterator& it);
+    static void decrement_v3(path_impl::path_iterator& it);
+    static void decrement_v4(path_impl::path_iterator& it);
 };
 
 } // namespace detail
@@ -2849,6 +2853,42 @@ inline path path_algorithms::parent_path_v4(path const& p)
 {
     const string_type::size_type parent_size = path_algorithms::find_parent_path_size_v4(p);
     return path(p.m_pathname.c_str(), p.m_pathname.c_str() + parent_size);
+}
+
+inline void path_algorithms::increment_v3(path_impl::path_iterator& it)
+{
+    string_type::size_type pos = it.m_pos;
+    substring element = { it.m_element.m_pathname.data(), it.m_element.m_pathname.size() };
+    path_algorithms::increment_v3(*it.m_path_ptr, pos, element);
+    it.m_element.assign(element.ptr, element.ptr + element.size);
+    it.m_pos = pos;
+}
+
+inline void path_algorithms::increment_v4(path_impl::path_iterator& it)
+{
+    string_type::size_type pos = it.m_pos;
+    substring element = { it.m_element.m_pathname.data(), it.m_element.m_pathname.size() };
+    path_algorithms::increment_v4(*it.m_path_ptr, pos, element);
+    it.m_element.assign(element.ptr, element.ptr + element.size);
+    it.m_pos = pos;
+}
+
+inline void path_algorithms::decrement_v3(path_impl::path_iterator& it)
+{
+    string_type::size_type pos = it.m_pos;
+    substring element = { it.m_element.m_pathname.data(), it.m_element.m_pathname.size() };
+    path_algorithms::decrement_v3(*it.m_path_ptr, pos, element);
+    it.m_element.assign(element.ptr, element.ptr + element.size);
+    it.m_pos = pos;
+}
+
+inline void path_algorithms::decrement_v4(path_impl::path_iterator& it)
+{
+    string_type::size_type pos = it.m_pos;
+    substring element = { it.m_element.m_pathname.data(), it.m_element.m_pathname.size() };
+    path_algorithms::decrement_v4(*it.m_path_ptr, pos, element);
+    it.m_element.assign(element.ptr, element.ptr + element.size);
+    it.m_pos = pos;
 }
 
 } // namespace detail

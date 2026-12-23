@@ -1303,7 +1303,7 @@ find_next_separator:
 //  first_element ----------------------------------------------------------------------//
 
 //   sets pos and len of first element, excluding extra separators
-//   if src.empty(), sets pos,len, to 0,0.
+//   if src.empty(), sets pos,len to 0,0.
 void first_element(string_type const& src, size_type& element_pos, size_type& element_size, size_type size)
 {
     element_pos = 0;
@@ -1342,153 +1342,158 @@ namespace boost {
 namespace filesystem {
 namespace detail {
 
-BOOST_FILESYSTEM_DECL void path_algorithms::increment_v3(path_impl::path_iterator& it)
+BOOST_FILESYSTEM_DECL void path_algorithms::increment_v3(path const& p, string_type::size_type& pos, substring& element) noexcept
 {
-    const size_type size = it.m_path_ptr->m_pathname.size();
-    BOOST_ASSERT_MSG(it.m_pos < size, "path::iterator increment past end()");
+    const size_type size = p.m_pathname.size();
+    BOOST_ASSERT_MSG(pos < size, "path::iterator increment past end()");
 
     // increment to position past current element; if current element is implicit dot,
-    // this will cause m_pos to represent the end iterator
-    it.m_pos += it.m_element.m_pathname.size();
+    // this will cause pos to represent the end iterator
+    pos += element.size;
 
     // if the end is reached, we are done
-    if (it.m_pos >= size)
+    if (pos >= size)
     {
-        BOOST_ASSERT_MSG(it.m_pos == size, "path::iterator increment after the referenced path was modified");
-        it.m_element.clear(); // aids debugging
+        BOOST_ASSERT_MSG(pos == size, "path::iterator increment after the referenced path was modified");
+        element.ptr = p.m_pathname.data() + size;
+        element.size = 0; // aids debugging
         return;
     }
 
     // process separator (Windows drive spec is only case not a separator)
-    if (detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos]))
+    if (detail::is_directory_separator(p.m_pathname[pos]))
     {
         size_type root_name_size = 0;
-        size_type root_dir_pos = find_root_directory_start(it.m_path_ptr->m_pathname.c_str(), size, root_name_size);
+        size_type root_dir_pos = find_root_directory_start(p.m_pathname.c_str(), size, root_name_size);
 
         // detect root directory and set iterator value to the separator if it is
-        if (it.m_pos == root_dir_pos && it.m_element.m_pathname.size() == root_name_size)
+        if (pos == root_dir_pos && element.size == root_name_size)
         {
-            it.m_element.m_pathname = path::separator; // generic format; see docs
+            element.ptr = separators; // generic format; see docs
+            element.size = 1;
             return;
         }
 
-        // skip separators until m_pos points to the start of the next element
-        while (it.m_pos != size && detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos]))
+        // skip separators until pos points to the start of the next element
+        while (pos != size && detail::is_directory_separator(p.m_pathname[pos]))
         {
-            ++it.m_pos;
+            ++pos;
         }
 
         // detect trailing separator, and treat it as ".", per POSIX spec
-        if (it.m_pos == size &&
-            !is_root_separator(it.m_path_ptr->m_pathname, root_dir_pos, it.m_pos - 1))
+        if (pos == size && !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
         {
-            --it.m_pos;
-            it.m_element = detail::dot_path();
+            --pos;
+            element.ptr = dot_path_literal;
+            element.size = 1;
             return;
         }
     }
 
-    // get m_element
-    size_type end_pos = it.m_path_ptr->m_pathname.find_first_of(separators, it.m_pos);
+    // get element
+    size_type end_pos = p.m_pathname.find_first_of(separators, pos);
     if (end_pos == string_type::npos)
         end_pos = size;
-    const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-    it.m_element.m_pathname.assign(p + it.m_pos, p + end_pos);
+    element.ptr = p.m_pathname.data() + pos;
+    element.size = end_pos - pos;
 }
 
-BOOST_FILESYSTEM_DECL void path_algorithms::increment_v4(path_impl::path_iterator& it)
+BOOST_FILESYSTEM_DECL void path_algorithms::increment_v4(path const& p, string_type::size_type& pos, substring& element) noexcept
 {
-    const size_type size = it.m_path_ptr->m_pathname.size();
-    BOOST_ASSERT_MSG(it.m_pos <= size, "path::iterator increment past end()");
+    const size_type size = p.m_pathname.size();
+    BOOST_ASSERT_MSG(pos <= size, "path::iterator increment past end()");
 
-    if (it.m_element.m_pathname.empty() && (it.m_pos + 1) == size && detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos]))
+    if (element.size == 0 && (pos + 1) == size && detail::is_directory_separator(p.m_pathname[pos]))
     {
         // The iterator was pointing to the last empty element of the path; set to end.
-        it.m_pos = size;
+        pos = size;
         return;
     }
 
     // increment to position past current element; if current element is implicit dot,
-    // this will cause m_pos to represent the end iterator
-    it.m_pos += it.m_element.m_pathname.size();
+    // this will cause pos to represent the end iterator
+    pos += element.size;
 
     // if the end is reached, we are done
-    if (it.m_pos >= size)
+    if (pos >= size)
     {
-        BOOST_ASSERT_MSG(it.m_pos == size, "path::iterator increment after the referenced path was modified");
-        it.m_element.clear(); // aids debugging
+        BOOST_ASSERT_MSG(pos == size, "path::iterator increment after the referenced path was modified");
+        element.ptr = p.m_pathname.data() + size;
+        element.size = 0; // aids debugging
         return;
     }
 
     // process separator (Windows drive spec is only case not a separator)
-    if (detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos]))
+    if (detail::is_directory_separator(p.m_pathname[pos]))
     {
         size_type root_name_size = 0;
-        size_type root_dir_pos = find_root_directory_start(it.m_path_ptr->m_pathname.c_str(), size, root_name_size);
+        size_type root_dir_pos = find_root_directory_start(p.m_pathname.c_str(), size, root_name_size);
 
         // detect root directory and set iterator value to the separator if it is
-        if (it.m_pos == root_dir_pos && it.m_element.m_pathname.size() == root_name_size)
+        if (pos == root_dir_pos && element.size == root_name_size)
         {
-            it.m_element.m_pathname = path::separator; // generic format; see docs
+            element.ptr = separators; // generic format; see docs
+            element.size = 1;
             return;
         }
 
-        // skip separators until m_pos points to the start of the next element
-        while (it.m_pos != size && detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos]))
+        // skip separators until pos points to the start of the next element
+        while (pos != size && detail::is_directory_separator(p.m_pathname[pos]))
         {
-            ++it.m_pos;
+            ++pos;
         }
 
         // detect trailing separator
-        if (it.m_pos == size &&
-            !is_root_separator(it.m_path_ptr->m_pathname, root_dir_pos, it.m_pos - 1))
+        if (pos == size && !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
         {
-            --it.m_pos;
-            it.m_element.m_pathname.clear();
+            --pos;
+            element.ptr = p.m_pathname.data() + size;
+            element.size = 0;
             return;
         }
     }
 
-    // get m_element
-    size_type end_pos = it.m_path_ptr->m_pathname.find_first_of(separators, it.m_pos);
+    // get element
+    size_type end_pos = p.m_pathname.find_first_of(separators, pos);
     if (end_pos == string_type::npos)
         end_pos = size;
-    const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-    it.m_element.m_pathname.assign(p + it.m_pos, p + end_pos);
+    element.ptr = p.m_pathname.data() + pos;
+    element.size = end_pos - pos;
 }
 
-BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v3(path_impl::path_iterator& it)
+BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v3(path const& p, string_type::size_type& pos, substring& element) noexcept
 {
-    const size_type size = it.m_path_ptr->m_pathname.size();
-    BOOST_ASSERT_MSG(it.m_pos > 0, "path::iterator decrement past begin()");
-    BOOST_ASSERT_MSG(it.m_pos <= size, "path::iterator decrement after the referenced path was modified");
+    const size_type size = p.m_pathname.size();
+    BOOST_ASSERT_MSG(pos > 0, "path::iterator decrement past begin()");
+    BOOST_ASSERT_MSG(pos <= size, "path::iterator decrement after the referenced path was modified");
 
     size_type root_name_size = 0;
-    size_type root_dir_pos = find_root_directory_start(it.m_path_ptr->m_pathname.c_str(), size, root_name_size);
+    size_type root_dir_pos = find_root_directory_start(p.m_pathname.c_str(), size, root_name_size);
 
-    if (it.m_pos == root_name_size || (root_dir_pos < size && it.m_pos == root_dir_pos))
+    if (pos == root_name_size || (root_dir_pos < size && pos == root_dir_pos))
     {
         // Was pointing at root directory or just past root name (if there is no root directory), decrement to root name
     set_to_root_name:
-        it.m_pos = 0u;
-        const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-        it.m_element.m_pathname.assign(p, p + root_name_size);
+        pos = 0u;
+        element.ptr = p.m_pathname.data();
+        element.size = root_name_size;
         return;
     }
 
     // if at end and there was a trailing non-root '/', return "."
-    if (it.m_pos == size &&
+    if (pos == size &&
         size > 1 &&
-        detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos - 1]) &&
-        !is_root_separator(it.m_path_ptr->m_pathname, root_dir_pos, it.m_pos - 1))
+        detail::is_directory_separator(p.m_pathname[pos - 1]) &&
+        !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
     {
-        --it.m_pos;
-        it.m_element = detail::dot_path();
+        --pos;
+        element.ptr = dot_path_literal;
+        element.size = 1;
         return;
     }
 
     // skip separators unless root directory
-    size_type end_pos = it.m_pos;
+    size_type end_pos = pos;
     while (end_pos > root_name_size)
     {
         --end_pos;
@@ -1496,12 +1501,13 @@ BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v3(path_impl::path_iterato
         if (end_pos == root_dir_pos)
         {
             // Decremented to the root directory
-            it.m_pos = end_pos;
-            it.m_element.m_pathname = path::separator; // generic format; see docs
+            pos = end_pos;
+            element.ptr = separators; // generic format; see docs
+            element.size = 1;
             return;
         }
 
-        if (!detail::is_directory_separator(it.m_path_ptr->m_pathname[end_pos]))
+        if (!detail::is_directory_separator(p.m_pathname[end_pos]))
         {
             ++end_pos;
             break;
@@ -1511,44 +1517,45 @@ BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v3(path_impl::path_iterato
     if (end_pos <= root_name_size)
         goto set_to_root_name;
 
-    size_type filename_size = find_filename_size(it.m_path_ptr->m_pathname, root_name_size, end_pos);
-    it.m_pos = end_pos - filename_size;
-    const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-    it.m_element.m_pathname.assign(p + it.m_pos, p + end_pos);
+    size_type filename_size = find_filename_size(p.m_pathname, root_name_size, end_pos);
+    pos = end_pos - filename_size;
+    element.ptr = p.m_pathname.data() + pos;
+    element.size = filename_size;
 }
 
-BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v4(path_impl::path_iterator& it)
+BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v4(path const& p, string_type::size_type& pos, substring& element) noexcept
 {
-    const size_type size = it.m_path_ptr->m_pathname.size();
-    BOOST_ASSERT_MSG(it.m_pos > 0, "path::iterator decrement past begin()");
-    BOOST_ASSERT_MSG(it.m_pos <= size, "path::iterator decrement after the referenced path was modified");
+    const size_type size = p.m_pathname.size();
+    BOOST_ASSERT_MSG(pos > 0, "path::iterator decrement past begin()");
+    BOOST_ASSERT_MSG(pos <= size, "path::iterator decrement after the referenced path was modified");
 
     size_type root_name_size = 0;
-    size_type root_dir_pos = find_root_directory_start(it.m_path_ptr->m_pathname.c_str(), size, root_name_size);
+    size_type root_dir_pos = find_root_directory_start(p.m_pathname.c_str(), size, root_name_size);
 
-    if (it.m_pos == root_name_size || (root_dir_pos < size && it.m_pos == root_dir_pos))
+    if (pos == root_name_size || (root_dir_pos < size && pos == root_dir_pos))
     {
         // Was pointing at root directory or just past root name (if there is no root directory), decrement to root name
     set_to_root_name:
-        it.m_pos = 0u;
-        const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-        it.m_element.m_pathname.assign(p, p + root_name_size);
+        pos = 0u;
+        element.ptr = p.m_pathname.data();
+        element.size = root_name_size;
         return;
     }
 
     // if at end and there was a trailing '/', return ""
-    if (it.m_pos == size &&
+    if (pos == size &&
         size > 1 &&
-        detail::is_directory_separator(it.m_path_ptr->m_pathname[it.m_pos - 1]) &&
-        !is_root_separator(it.m_path_ptr->m_pathname, root_dir_pos, it.m_pos - 1))
+        detail::is_directory_separator(p.m_pathname[pos - 1]) &&
+        !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
     {
-        --it.m_pos;
-        it.m_element.m_pathname.clear();
+        --pos;
+        element.ptr = p.m_pathname.data() + size;
+        element.size = 0;
         return;
     }
 
     // skip separators unless root directory
-    size_type end_pos = it.m_pos;
+    size_type end_pos = pos;
     while (end_pos > root_name_size)
     {
         --end_pos;
@@ -1556,12 +1563,13 @@ BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v4(path_impl::path_iterato
         if (end_pos == root_dir_pos)
         {
             // Decremented to the root directory
-            it.m_pos = end_pos;
-            it.m_element.m_pathname = path::separator; // generic format; see docs
+            pos = end_pos;
+            element.ptr = separators; // generic format; see docs
+            element.size = 1;
             return;
         }
 
-        if (!detail::is_directory_separator(it.m_path_ptr->m_pathname[end_pos]))
+        if (!detail::is_directory_separator(p.m_pathname[end_pos]))
         {
             ++end_pos;
             break;
@@ -1571,10 +1579,10 @@ BOOST_FILESYSTEM_DECL void path_algorithms::decrement_v4(path_impl::path_iterato
     if (end_pos <= root_name_size)
         goto set_to_root_name;
 
-    size_type filename_size = find_filename_size(it.m_path_ptr->m_pathname, root_name_size, end_pos);
-    it.m_pos = end_pos - filename_size;
-    const path::value_type* p = it.m_path_ptr->m_pathname.c_str();
-    it.m_element.m_pathname.assign(p + it.m_pos, p + end_pos);
+    size_type filename_size = find_filename_size(p.m_pathname, root_name_size, end_pos);
+    pos = end_pos - filename_size;
+    element.ptr = p.m_pathname.data() + pos;
+    element.size = filename_size;
 }
 
 } // namespace detail
