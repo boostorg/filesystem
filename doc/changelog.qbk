@@ -17,6 +17,8 @@
 * Added support for C++20 three-way comparisons for `path` and `directory_entry`.
 * Comparisons between paths, including `path::compare` and comparison operators, and between `directory_entry` objects, are made `noexcept`. Note that comparisons
   that require conversion from a path source (e.g. comparisons or paths with strings) are still not `noexcept` and may throw. ([github_issue 256])
+* Added overloads of the `path` members taking a `codecvt` facet that instead take a `std::locale`, obtaining the `codecvt` facet from the locale as if by
+  `std::use_facet< codecvt_type >(loc)`. Where the corresponding overload ignores the facet, the new overload ignores the locale as well. ([github_issue 258])
 * [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
   is now `true` in [*v4]. ([github_pr 359])
 * [*v4:] `path::lexically_normal` now removes dot-dot ("..") elements that attempt to refer to a parent directory of the root

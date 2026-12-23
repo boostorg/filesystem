@@ -424,6 +424,16 @@ public:
     path(path const& p, codecvt_type const& cvt) : m_pathname(p.m_pathname) {}
 
     /*!
+     * \brief Copy constructor.
+     *
+     * \effects As if `path(p)`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with constructors
+     *       performing character code conversion.
+     */
+    path(path const& p, std::locale const&) : path(p) {}
+
+    /*!
      * \brief Move constructor.
      *
      * \effects Move-constructs from `p`.
@@ -449,14 +459,27 @@ public:
     {
     }
 
+    /*!
+     * \brief Move constructor.
+     *
+     * \effects As if `path(std::move(p))`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with constructors
+     *       performing character code conversion.
+     */
+    path(path&& p, std::locale const&) noexcept : path(static_cast< path&& >(p)) {}
+
     //! \cond
     path(const value_type* s) : m_pathname(s) {}
     path(const value_type* s, codecvt_type const&) : m_pathname(s) {}
+    path(const value_type* s, std::locale const&) : path(s) {}
     path(string_type const& s) : m_pathname(s) {}
     path(string_type const& s, codecvt_type const&) : m_pathname(s) {}
+    path(string_type const& s, std::locale const&) : path(s) {}
 #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
     path(std::basic_string_view< value_type > const& s) : m_pathname(s) {}
     path(std::basic_string_view< value_type > const& s, codecvt_type const&) : m_pathname(s) {}
+    path(std::basic_string_view< value_type > const& s, std::locale const&) : path(s) {}
 #endif
     //! \endcond
 
@@ -513,6 +536,37 @@ public:
     /*!
      * \brief Initializing constructor.
      *
+     * \effects Constructs a path from `source`. Uses the `codecvt` facet for `loc`,
+     *          obtained as if by `std::use_facet< codecvt_type >(loc)`, to perform
+     *          character code conversion, if needed.
+     *
+     * \pre `source` is a valid path source.
+     *
+     * \param source Path source to construct the path from.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template<
+        typename Source
+        //! \cond
+        , typename = typename std::enable_if<
+            detail::conjunction<
+                detail::path_traits::is_path_source< typename std::remove_cv< Source >::type >,
+                detail::negation< detail::path_traits::is_native_path_source< typename std::remove_cv< Source >::type > >
+            >::value
+        >::type
+        //! \endcond
+    >
+    explicit path(Source const& source, std::locale const& loc) :
+        path(source, std::use_facet< codecvt_type >(loc))
+    {
+    }
+
+    /*!
+     * \brief Initializing constructor.
+     *
      * \effects Constructs a path by moving from `s`.
      *
      * \post `*this` is equal to `s` before the operation.
@@ -536,9 +590,20 @@ public:
     {
     }
 
+    /*!
+     * \brief Initializing constructor.
+     *
+     * \effects As if `path(std::move(s))`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with constructors
+     *       performing character code conversion.
+     */
+    path(string_type&& s, std::locale const& loc) noexcept : path(static_cast< string_type&& >(s)) {}
+
     //! \cond
     path(const value_type* begin, const value_type* end) : m_pathname(begin, end) {}
     path(const value_type* begin, const value_type* end, codecvt_type const&) : m_pathname(begin, end) {}
+    path(const value_type* begin, const value_type* end, std::locale const&) : path(begin, end) {}
     //! \endcond
 
     /*!
@@ -604,6 +669,39 @@ public:
         }
     }
 
+    /*!
+     * \brief Initializing constructor.
+     *
+     * \effects
+     * Constructs a path from a range of characters denoted by `begin` and `end`. Uses the `codecvt`
+     * facet for `loc`, obtained as if by `std::use_facet< codecvt_type >(loc)`, to perform character
+     * code conversion, if needed.
+     *
+     * \pre `[begin, end)` is a valid range of path characters.
+     *
+     * \param begin Iterator pointing to the beginning of the range of characters to construct the path from.
+     * \param end Iterator pointing to the end of the range of characters to construct the path from.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template<
+        typename InputIterator
+        //! \cond
+        , typename = typename std::enable_if<
+            detail::conjunction<
+                detail::path_traits::is_path_source_iterator< InputIterator >,
+                detail::negation< detail::path_traits::is_native_char_ptr< InputIterator > >
+            >::value
+        >::type
+        //! \endcond
+    >
+    path(InputIterator begin, InputIterator end, std::locale const& loc) :
+        path(begin, end, std::use_facet< codecvt_type >(loc))
+    {
+    }
+
     //! Constructor from null pointers is disabled
     path(std::nullptr_t) = delete;
 
@@ -651,6 +749,19 @@ public:
     }
 
     /*!
+     * \brief Copy assignment.
+     *
+     * \returns `assign(p)`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with overloads
+     *       performing character code conversion.
+     */
+    path& assign(path const& p, std::locale const& loc)
+    {
+        return assign(p);
+    }
+
+    /*!
      * \brief Move assignment.
      *
      * \returns `assign(std::move(p))`.
@@ -693,6 +804,19 @@ public:
     }
 
     /*!
+     * \brief Move assignment.
+     *
+     * \returns `assign(std::move(p))`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with overloads
+     *       performing character code conversion.
+     */
+    path& assign(path&& p, std::locale const& loc) noexcept
+    {
+        return assign(static_cast< path&& >(p));
+    }
+
+    /*!
      * \brief Move-assigns characters in the string to the path.
      *
      * \returns `assign(std::move(s))`.
@@ -732,6 +856,19 @@ public:
     {
         m_pathname = static_cast< string_type&& >(s);
         return *this;
+    }
+
+    /*!
+     * \brief Move-assigns characters in the string to the path.
+     *
+     * \returns `assign(std::move(s))`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with overloads
+     *       performing character code conversion.
+     */
+    path& assign(string_type&& s, std::locale const& loc) noexcept
+    {
+        return assign(static_cast< string_type&& >(s));
     }
 
     /*!
@@ -822,6 +959,37 @@ public:
         return *this;
     }
 
+    /*!
+     * \brief Assigns characters in `source` to the path.
+     *
+     * \effects
+     * Assigns `source` to `*this`. Uses the `codecvt` facet for `loc`, obtained as if by
+     * `std::use_facet< codecvt_type >(loc)`, to perform character code conversion, if needed.
+     *
+     * \pre `source` is a valid path source.
+     *
+     * \param source Path source to assign to the path object.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns `*this`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename Source >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    typename std::enable_if<
+        detail::path_traits::is_path_source< typename std::remove_cv< Source >::type >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    assign(Source const& source, std::locale const& loc)
+    {
+        return assign(source, std::use_facet< codecvt_type >(loc));
+    }
+
     //! \cond
     template< typename Source >
     typename std::enable_if<
@@ -835,6 +1003,17 @@ public:
         detail::path_traits::dispatch_convertible(source, assign_op(*this), &cvt);
         return *this;
     }
+    template< typename Source >
+    typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_convertible_to_path_source< typename std::remove_cv< Source >::type >,
+            detail::negation< detail::path_traits::is_path_source< typename std::remove_cv< Source >::type > >
+        >::value,
+        path&
+    >::type assign(Source const& source, std::locale const& loc)
+    {
+        return assign(source, std::use_facet< codecvt_type >(loc));
+    }
 
     path& assign(const value_type* begin, const value_type* end)
     {
@@ -846,6 +1025,10 @@ public:
     {
         m_pathname.assign(begin, end);
         return *this;
+    }
+    path& assign(const value_type* begin, const value_type* end, std::locale const&)
+    {
+        return assign(begin, end);
     }
     //! \endcond
 
@@ -918,6 +1101,42 @@ public:
             assign(static_cast< source_t&& >(source), cvt);
         }
         return *this;
+    }
+
+    /*!
+     * \brief Assigns characters in the iterator range to the path.
+     *
+     * \effects
+     * Assigns a range of characters denoted by `begin` and `end` to `*this`. Uses the `codecvt`
+     * facet for `loc`, obtained as if by `std::use_facet< codecvt_type >(loc)`, to perform
+     * character code conversion, if needed.
+     *
+     * \pre `[begin, end)` is a valid range of path characters.
+     *
+     * \param begin Iterator pointing to the beginning of the range of characters to assign to the path.
+     * \param end Iterator pointing to the end of the range of characters to assign to the path.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns `*this`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename InputIterator >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_path_source_iterator< InputIterator >,
+            detail::negation< detail::path_traits::is_native_char_ptr< InputIterator > >
+        >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    assign(InputIterator begin, InputIterator end, std::locale const& loc)
+    {
+        return assign(begin, end, std::use_facet< codecvt_type >(loc));
     }
 
     //! Assignment from null pointers is disabled
@@ -998,6 +1217,19 @@ public:
     }
 
     /*!
+     * \brief Concatenates characters from `p` to the end of the path.
+     *
+     * \returns `concat(p)`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with overloads
+     *       performing character code conversion.
+     */
+    path& concat(path const& p, std::locale const& loc)
+    {
+        return concat(p);
+    }
+
+    /*!
      * \brief Concatenates characters from `source` to the end of the path.
      *
      * \returns `concat(source)`.
@@ -1016,7 +1248,7 @@ public:
         return concat(source);
     }
     /*!
-     * \brief Concatinates characters from `source` to the end of the path.
+     * \brief Concatenates characters from `source` to the end of the path.
      *
      * \returns `concat(source, path::codecvt())`.
      */
@@ -1051,7 +1283,7 @@ public:
     //! \endcond
 
     /*!
-     * \brief Concatinates characters from `source` to the end of the path.
+     * \brief Concatenates characters from `source` to the end of the path.
      *
      * \effects
      * Concatenates the characters from `source` to the end of `*this`. Uses `cvt` facet
@@ -1082,6 +1314,38 @@ public:
         return *this;
     }
 
+    /*!
+     * \brief Concatenates characters from `source` to the end of the path.
+     *
+     * \effects
+     * Concatenates the characters from `source` to the end of `*this`. Uses the `codecvt` facet
+     * for `loc`, obtained as if by `std::use_facet< codecvt_type >(loc)`, to perform character
+     * code conversion, if needed.
+     *
+     * \pre `source` is a valid path source.
+     *
+     * \param source Path source to concatenate to the path object.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns `*this`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename Source >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    typename std::enable_if<
+        detail::path_traits::is_path_source< typename std::remove_cv< Source >::type >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    concat(Source const& source, std::locale const& loc)
+    {
+        return concat(source, std::use_facet< codecvt_type >(loc));
+    }
+
     //! \cond
     template< typename Source >
     typename std::enable_if<
@@ -1095,6 +1359,17 @@ public:
         detail::path_traits::dispatch_convertible(source, concat_op(*this), &cvt);
         return *this;
     }
+    template< typename Source >
+    typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_convertible_to_path_source< typename std::remove_cv< Source >::type >,
+            detail::negation< detail::path_traits::is_path_source< typename std::remove_cv< Source >::type > >
+        >::value,
+        path&
+    >::type concat(Source const& source, std::locale const& loc)
+    {
+        return concat(source, std::use_facet< codecvt_type >(loc));
+    }
 
     path& concat(const value_type* begin, const value_type* end)
     {
@@ -1107,10 +1382,14 @@ public:
         m_pathname.append(begin, end);
         return *this;
     }
+    path& concat(const value_type* begin, const value_type* end, std::locale const&)
+    {
+        return concat(begin, end);
+    }
     //! \endcond
 
     /*!
-     * \brief Concatinates characters from the iterator range to the end of the path.
+     * \brief Concatenates characters from the iterator range to the end of the path.
      *
      * \returns `concat(begin, end, path::codecvt())`.
      */
@@ -1136,7 +1415,7 @@ public:
         return *this;
     }
     /*!
-     * \brief Concatinates characters from the iterator range to the end of the path.
+     * \brief Concatenates characters from the iterator range to the end of the path.
      *
      * \effects
      * Concatenates a range of characters denoted by `begin` and `end` to the end of `*this`.
@@ -1173,6 +1452,42 @@ public:
             detail::path_traits::dispatch(source, concat_op(*this), &cvt);
         }
         return *this;
+    }
+
+    /*!
+     * \brief Concatenates characters from the iterator range to the end of the path.
+     *
+     * \effects
+     * Concatenates a range of characters denoted by `begin` and `end` to the end of `*this`.
+     * Uses the `codecvt` facet for `loc`, obtained as if by `std::use_facet< codecvt_type >(loc)`,
+     * to perform character code conversion, if needed.
+     *
+     * \pre `[begin, end)` is a valid range of path characters.
+     *
+     * \param begin Iterator pointing to the beginning of the range of characters to concatenate to the path.
+     * \param end Iterator pointing to the end of the range of characters to concatenate to the path.
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns `*this`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename InputIterator >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_path_source_iterator< InputIterator >,
+            detail::negation< detail::path_traits::is_native_char_ptr< InputIterator > >
+        >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    concat(InputIterator begin, InputIterator end, std::locale const& loc)
+    {
+        return concat(begin, end, std::use_facet< codecvt_type >(loc));
     }
 
     //! @}
@@ -1241,7 +1556,20 @@ public:
      * \note The `cvt` character code conversion facet is unused and provided for historical reasons,
      *       for signature compatibility with overloads performing character code conversion.
      */
-    path& append(path const& p, codecvt_type const&);
+    path& append(path const& p, codecvt_type const& cvt);
+
+    /*!
+     * \brief Appends `p` to the end of the path.
+     *
+     * \returns `append(p)`.
+     *
+     * \note The `loc` locale is unused and provided for signature compatibility with overloads
+     *       performing character code conversion.
+     */
+    path& append(path const& p, std::locale const& loc)
+    {
+        return append(p);
+    }
 
     /*!
      * \brief Appends `source` to the end of the path.
@@ -1317,6 +1645,25 @@ public:
         return *this;
     }
 
+    /*!
+     * \brief Appends `source` to the end of the path.
+     *
+     * \returns `append(source, std::use_facet< codecvt_type >(loc))`.
+     */
+    template< typename Source >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    BOOST_FORCEINLINE typename std::enable_if<
+        detail::path_traits::is_path_source< typename std::remove_cv< Source >::type >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    append(Source const& source, std::locale const& loc)
+    {
+        return append(source, std::use_facet< codecvt_type >(loc));
+    }
+
     //! \cond
     template< typename Source >
     BOOST_FORCEINLINE typename std::enable_if<
@@ -1330,9 +1677,21 @@ public:
         detail::path_traits::dispatch_convertible(source, append_op(*this), &cvt);
         return *this;
     }
+    template< typename Source >
+    BOOST_FORCEINLINE typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_convertible_to_path_source< typename std::remove_cv< Source >::type >,
+            detail::negation< detail::path_traits::is_path_source< typename std::remove_cv< Source >::type > >
+        >::value,
+        path&
+    >::type append(Source const& source, std::locale const& loc)
+    {
+        return append(source, std::use_facet< codecvt_type >(loc));
+    }
 
     path& append(const value_type* begin, const value_type* end);
     path& append(const value_type* begin, const value_type* end, codecvt_type const&);
+    path& append(const value_type* begin, const value_type* end, std::locale const&) { return append(begin, end); }
     //! \endcond
 
     /*!
@@ -1376,11 +1735,33 @@ public:
 #else
     path&
 #endif
-    append(InputIterator begin, InputIterator end, const codecvt_type& cvt)
+    append(InputIterator begin, InputIterator end, codecvt_type const& cvt)
     {
         std::basic_string< typename std::iterator_traits< InputIterator >::value_type > source(begin, end);
         detail::path_traits::dispatch(source, append_op(*this), &cvt);
         return *this;
+    }
+
+    /*!
+     * \brief Appends characters from the iterator range to the end of the path.
+     *
+     * \returns `append(begin, end, std::use_facet< codecvt_type >(loc))`.
+     */
+    template< typename InputIterator >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    BOOST_FORCEINLINE typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_path_source_iterator< InputIterator >,
+            detail::negation< detail::path_traits::is_native_char_ptr< InputIterator > >
+        >::value,
+        path&
+    >::type
+#else
+    path&
+#endif
+    append(InputIterator begin, InputIterator end, std::locale const& loc)
+    {
+        return append(begin, end, std::use_facet< codecvt_type >(loc));
     }
 
     //! @}
@@ -1647,6 +2028,21 @@ public:
     template< typename String >
     String string(codecvt_type const& cvt) const;
 
+    /*!
+     * \pre `String` is a specialization of `std::basic_string` for one of the path character types.
+     *
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns Pathname returned by `native()`. If `string_type` is different from `String`, performs character
+     *          encoding conversion using the `codecvt` facet for `loc`, obtained as if by
+     *          `std::use_facet< codecvt_type >(loc)`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename String >
+    String string(std::locale const& loc) const;
+
 #if defined(BOOST_FILESYSTEM_DOXYGEN)
 
     /*!
@@ -1659,6 +2055,11 @@ public:
     std::string string(codecvt_type const& cvt) const;
 
     /*!
+     * \returns `string< std::string >(loc)`
+     */
+    std::string string(std::locale const& loc) const;
+
+    /*!
      * \returns `string< std::wstring >()`.
      */
     std::wstring wstring() const;
@@ -1666,6 +2067,11 @@ public:
      * \returns `string< std::wstring >(cvt)`.
      */
     std::wstring wstring(codecvt_type const& cvt) const;
+
+    /*!
+     * \returns `string< std::wstring >(loc)`.
+     */
+    std::wstring wstring(std::locale const& loc) const;
 
 #elif defined(BOOST_FILESYSTEM_WINDOWS_API)
 
@@ -1685,15 +2091,19 @@ public:
         return tmp;
     }
 
+    std::string string(std::locale const& loc) const { return string(std::use_facet< codecvt_type >(loc)); }
+
     //  string_type is std::wstring, so there is no conversion
     std::wstring const& wstring() const { return m_pathname; }
     std::wstring const& wstring(codecvt_type const&) const { return m_pathname; }
+    std::wstring const& wstring(std::locale const&) const { return m_pathname; }
 
 #else
 
     //  string_type is std::string, so there is no conversion
     std::string const& string() const { return m_pathname; }
     std::string const& string(codecvt_type const&) const { return m_pathname; }
+    std::string const& string(std::locale const&) const { return m_pathname; }
 
     std::wstring wstring() const
     {
@@ -1710,6 +2120,8 @@ public:
             detail::path_traits::convert(m_pathname.data(), m_pathname.data() + m_pathname.size(), tmp, &cvt);
         return tmp;
     }
+
+    std::wstring wstring(std::locale const& loc) const { return wstring(std::use_facet< codecvt_type >(loc)); }
 
 #endif
 
@@ -1744,6 +2156,21 @@ public:
     String generic_string(codecvt_type const& cvt) const;
 
     /*!
+     * \pre `String` is a specialization of `std::basic_string` for one of the path character types.
+     *
+     * \param loc Locale to obtain the character code conversion facet from.
+     *
+     * \returns Pathname returned by `generic_path()`. If `string_type` is different from `String`, performs
+     *          character encoding conversion using the `codecvt` facet for `loc`, obtained as if by
+     *          `std::use_facet< codecvt_type >(loc)`.
+     *
+     * \throws std::bad_alloc on memory allocation failure.
+     * \throws boost::system::system_error in case of character code conversion errors.
+     */
+    template< typename String >
+    String generic_string(std::locale const& loc) const;
+
+    /*!
      * \returns `generic_string< std::string >()`.
      */
     std::string generic_string() const { return generic_path().string(); }
@@ -1751,6 +2178,11 @@ public:
      * \returns `generic_string< std::string >(cvt)`.
      */
     std::string generic_string(codecvt_type const& cvt) const { return generic_path().string(cvt); }
+
+    /*!
+     * \returns `generic_string< std::string >(std::use_facet< codecvt_type >(loc))`.
+     */
+    std::string generic_string(std::locale const& loc) const { return generic_path().string(std::use_facet< codecvt_type >(loc)); }
     /*!
      * \returns `generic_string< std::wstring >()`.
      */
@@ -1759,6 +2191,11 @@ public:
      * \returns `generic_string< std::wstring >(cvt)`.
      */
     std::wstring generic_wstring(codecvt_type const& cvt) const { return generic_path().wstring(cvt); }
+
+    /*!
+     * \returns `generic_string< std::wstring >(std::use_facet< codecvt_type >(loc))`.
+     */
+    std::wstring generic_wstring(std::locale const& loc) const { return generic_path().wstring(std::use_facet< codecvt_type >(loc)); }
 
     //! @}
 
@@ -1822,6 +2259,23 @@ public:
         return detail::path_traits::dispatch(source, compare_op(*this), &cvt);
     }
 
+    /*!
+     * \returns `compare(source, std::use_facet< codecvt_type >(loc))`.
+     */
+    template< typename Source >
+#if !defined(BOOST_FILESYSTEM_DOXYGEN)
+    BOOST_FORCEINLINE typename std::enable_if<
+        detail::path_traits::is_path_source< typename std::remove_cv< Source >::type >::value,
+        int
+    >::type
+#else
+    int
+#endif
+    compare(Source const& source, std::locale const& loc) const
+    {
+        return compare(source, std::use_facet< codecvt_type >(loc));
+    }
+
     //! \cond
     template< typename Source >
     BOOST_FORCEINLINE typename std::enable_if<
@@ -1833,6 +2287,17 @@ public:
     >::type compare(Source const& source, codecvt_type const& cvt) const
     {
         return detail::path_traits::dispatch_convertible(source, compare_op(*this), &cvt);
+    }
+    template< typename Source >
+    BOOST_FORCEINLINE typename std::enable_if<
+        detail::conjunction<
+            detail::path_traits::is_convertible_to_path_source< typename std::remove_cv< Source >::type >,
+            detail::negation< detail::path_traits::is_path_source< typename std::remove_cv< Source >::type > >
+        >::value,
+        int
+    >::type compare(Source const& source, std::locale const& loc) const
+    {
+        return compare(source, std::use_facet< codecvt_type >(loc));
     }
     //! \endcond
 
@@ -3204,9 +3669,21 @@ inline std::string path::string< std::string >(codecvt_type const& cvt) const
 }
 
 template< >
+inline std::string path::string< std::string >(std::locale const& loc) const
+{
+    return string(std::use_facet< codecvt_type >(loc));
+}
+
+template< >
 inline std::wstring path::string< std::wstring >(codecvt_type const& cvt) const
 {
     return wstring(cvt);
+}
+
+template< >
+inline std::wstring path::string< std::wstring >(std::locale const& loc) const
+{
+    return wstring(std::use_facet< codecvt_type >(loc));
 }
 
 template< >
@@ -3228,9 +3705,21 @@ inline std::string path::generic_string< std::string >(codecvt_type const& cvt) 
 }
 
 template< >
+inline std::string path::generic_string< std::string >(std::locale const& loc) const
+{
+    return generic_string(std::use_facet< codecvt_type >(loc));
+}
+
+template< >
 inline std::wstring path::generic_string< std::wstring >(codecvt_type const& cvt) const
 {
     return generic_wstring(cvt);
+}
+
+template< >
+inline std::wstring path::generic_string< std::wstring >(std::locale const& loc) const
+{
+    return generic_wstring(std::use_facet< codecvt_type >(loc));
 }
 
 // Note: Declared as a template to delay binding to Boost.ContainerHash functions and make the dependency optional

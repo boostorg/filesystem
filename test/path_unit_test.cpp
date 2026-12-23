@@ -1041,6 +1041,163 @@ void test_codecvt_argument()
     std::cout << "  codecvt arguments testing complete" << std::endl;
 }
 
+//  test_locale_argument  ----------------------------------------------------------//
+
+void test_locale_argument()
+{
+    std::cout << "testing locale arguments..." << std::endl;
+
+    const char* c1 = "a1";
+    const std::string s1(c1);
+    const std::wstring ws1(L"b2"); // off-by-one mimics test_codecvt
+    const std::string s2("y8");
+    const std::wstring ws2(L"z9");
+
+    //  the test_codecvt facet installed in a locale produces off-by-one values
+    //  that will always differ from the system's default locale codecvt facet
+    std::locale loc(std::locale(), new test_codecvt);
+
+    int t = 0;
+
+    //  constructors performing code conversion
+    std::cout << "  constructors test " << ++t << std::endl;
+    path p(c1, loc);
+    NATIVE_IS(p, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    path p1(s1.begin(), s1.end(), loc);
+    NATIVE_IS(p1, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    path p2(ws2, loc);
+    NATIVE_IS(p2, s2, ws2);
+
+    std::cout << "  test " << ++t << std::endl;
+    path p3(ws2.begin(), ws2.end(), loc);
+    NATIVE_IS(p3, s2, ws2);
+
+    //  constructors where the locale is unused
+    std::cout << "  constructors with an unused locale test " << ++t << std::endl;
+    path p4(p, loc);
+    NATIVE_IS(p4, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    path p5(std::move(p4), loc);
+    NATIVE_IS(p5, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    path p6(p.native(), loc);
+    NATIVE_IS(p6, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    path::string_type stmp(p.native());
+    path p7(std::move(stmp), loc);
+    NATIVE_IS(p7, s1, ws1);
+
+    std::cout << "  test " << ++t << std::endl;
+    const path::value_type* ptr = p.native().c_str();
+    path p8(ptr, loc);
+    NATIVE_IS(p8, s1, ws1);
+
+#if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
+    std::cout << "  test " << ++t << std::endl;
+    path p9(std::basic_string_view< path::value_type >(p.native()), loc);
+    NATIVE_IS(p9, s1, ws1);
+#endif
+
+    //  assigns
+    path pa;
+    std::cout << "  assigns test " << ++t << std::endl;
+    pa.assign(s1, loc);
+    NATIVE_IS(pa, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pa.clear();
+    pa.assign(s1.begin(), s1.end(), loc);
+    NATIVE_IS(pa, s1, ws1);
+    std::cout << "  assigns with an unused locale test " << ++t << std::endl;
+    pa.clear();
+    pa.assign(p, loc);
+    NATIVE_IS(pa, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pa.clear();
+    { path pa_move(p); pa.assign(std::move(pa_move), loc); }
+    NATIVE_IS(pa, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pa.clear();
+    { path::string_type sa(p.native()); pa.assign(std::move(sa), loc); }
+    NATIVE_IS(pa, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pa.clear();
+    { const path::value_type* aptr = p.native().c_str(); pa.assign(aptr, aptr + p.native().size(), loc); }
+    NATIVE_IS(pa, s1, ws1);
+
+    //  concat
+    path pc;
+    std::cout << "  concat test " << ++t << std::endl;
+    pc.concat(s1, loc);
+    NATIVE_IS(pc, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pc.clear();
+    pc.concat(s1.begin(), s1.end(), loc);
+    NATIVE_IS(pc, s1, ws1);
+    std::cout << "  concat with an unused locale test " << ++t << std::endl;
+    pc.clear();
+    pc.concat(p, loc);
+    NATIVE_IS(pc, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pc.clear();
+    { const path::value_type* cptr = p.native().c_str(); pc.concat(cptr, cptr + p.native().size(), loc); }
+    NATIVE_IS(pc, s1, ws1);
+
+    //  appends
+    path pap;
+    std::cout << "  appends test " << ++t << std::endl;
+    pap.append(s1, loc);
+    NATIVE_IS(pap, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pap.clear();
+    pap.append(s1.begin(), s1.end(), loc);
+    NATIVE_IS(pap, s1, ws1);
+    std::cout << "  appends with an unused locale test " << ++t << std::endl;
+    pap.clear();
+    pap.append(p, loc);
+    NATIVE_IS(pap, s1, ws1);
+    std::cout << "  test " << ++t << std::endl;
+    pap.clear();
+    { const path::value_type* apptr = p.native().c_str(); pap.append(apptr, apptr + p.native().size(), loc); }
+    NATIVE_IS(pap, s1, ws1);
+
+    //  native observers
+    std::cout << "  native observers test " << ++t << std::endl;
+    CHECK(p.string< std::string >(loc) == s1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.string(loc) == s1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.string< std::wstring >(loc) == ws1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.wstring(loc) == ws1);
+
+    //  generic observers
+    std::cout << "  generic observers test " << ++t << std::endl;
+    CHECK(p.generic_string< std::string >(loc) == s1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.generic_string(loc) == s1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.generic_string< std::wstring >(loc) == ws1);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.generic_wstring(loc) == ws1);
+
+    //  compare
+    std::cout << "  compare test " << ++t << std::endl;
+    CHECK(p.compare(s1, loc) == 0);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p2.compare(ws2, loc) == 0);
+    std::cout << "  test " << ++t << std::endl;
+    CHECK(p.compare(ws2, loc) != 0);
+
+    std::cout << "  locale arguments testing complete" << std::endl;
+}
+
 //  test_overloads  ------------------------------------------------------------------//
 
 void test_overloads()
@@ -1278,6 +1435,7 @@ int test_main(int, char*[])
     test_queries();
     test_imbue_locale();
     test_codecvt_argument();
+    test_locale_argument();
     test_error_handling();
 
 #if 0
