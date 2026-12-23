@@ -161,6 +161,21 @@ inline size_type find_separator(const char* p, size_type size) noexcept
 
 #endif // BOOST_FILESYSTEM_WINDOWS_API
 
+// Returns the first position, starting at `pos`, where the character is not a directory separator
+inline size_type skip_separators(const value_type* str, size_type size, size_type pos) noexcept
+{
+    while (pos < size && boost::filesystem::detail::is_directory_separator(str[pos]))
+        ++pos;
+
+    return pos;
+}
+
+// Returns the first position, starting at `pos`, where the character is not a directory separator
+inline size_type skip_separators(string_type const& str, size_type pos) noexcept
+{
+    return skip_separators(str.c_str(), str.size(), pos);
+}
+
 // pos is position of the separator
 bool is_root_separator(string_type const& str, size_type root_dir_pos, size_type pos) noexcept;
 
@@ -233,8 +248,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v3(path const& p)
     size_type i = root_path_size;
 
     // Skip redundant directory separators after the root directory
-    while (i < pathname_size && detail::is_directory_separator(pathname[i]))
-        ++i;
+    i = skip_separators(pathname, pathname_size, i);
 
     if (i < pathname_size)
     {
@@ -284,8 +298,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v3(path const& p)
                 break;
 
             // Skip directory separators, including duplicates
-            while (i < pathname_size && detail::is_directory_separator(pathname[i]))
-                ++i;
+            i = skip_separators(pathname, pathname_size, i);
 
             if (i == pathname_size)
             {
@@ -323,8 +336,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v4(path const& p)
     size_type i = root_path_size;
 
     // Skip redundant directory separators after the root directory
-    while (i < pathname_size && detail::is_directory_separator(pathname[i]))
-        ++i;
+    i = skip_separators(pathname, pathname_size, i);
 
     if (i < pathname_size)
     {
@@ -392,8 +404,7 @@ BOOST_FILESYSTEM_DECL path path_algorithms::lexically_normal_v4(path const& p)
             }
 
             // Skip directory separators, including duplicates
-            while (i < pathname_size && detail::is_directory_separator(pathname[i]))
-                ++i;
+            i = skip_separators(pathname, pathname_size, i);
 
             if (i == pathname_size)
             {
@@ -1390,10 +1401,7 @@ BOOST_FILESYSTEM_DECL void path_algorithms::increment_v3(path const& p, string_t
         }
 
         // skip separators until pos points to the start of the next element
-        while (pos != size && detail::is_directory_separator(p.m_pathname[pos]))
-        {
-            ++pos;
-        }
+        pos = skip_separators(p.m_pathname, pos);
 
         // detect trailing separator, and treat it as ".", per POSIX spec
         if (pos == size && !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
@@ -1453,10 +1461,7 @@ BOOST_FILESYSTEM_DECL void path_algorithms::increment_v4(path const& p, string_t
         }
 
         // skip separators until pos points to the start of the next element
-        while (pos != size && detail::is_directory_separator(p.m_pathname[pos]))
-        {
-            ++pos;
-        }
+        pos = skip_separators(p.m_pathname, pos);
 
         // detect trailing separator
         if (pos == size && !is_root_separator(p.m_pathname, root_dir_pos, pos - 1))
