@@ -24,7 +24,9 @@
 #include <iterator>
 #include <type_traits>
 #if !defined(BOOST_NO_CXX17_HDR_STRING_VIEW)
-#include <string_view>
+#include <string_view> // provides std::string_view and std::hash
+#else
+#include <typeindex> // most lightweight header to provide std::hash
 #endif
 #if !defined(BOOST_FILESYSTEM_DETAIL_NO_CXX20_THREE_WAY_COMPARISON)
 #include <compare>
@@ -3293,6 +3295,45 @@ template< > struct is_described_class< filesystem::path > : std::false_type {};
 #endif // !defined(BOOST_FILESYSTEM_DOXYGEN)
 
 } // namespace boost
+
+namespace std {
+
+/*!
+ * \brief Specialization of `std::hash` for class `path`.
+ */
+template< >
+struct hash< boost::filesystem::path >
+{
+    using result_type = std::size_t;
+
+#if defined(BOOST_FILESYSTEM_DOXYGEN)
+
+    /*!
+     * \brief Computes a hash value for the path.
+     *
+     * \param p The path to compute hash for.
+     *
+     * \returns A hash value equivalent to `boost::filesystem::hash_value(p)`.
+     *
+     * \sa \ref boost::filesystem::hash_value
+     */
+    result_type operator()(boost::filesystem::path const& p) const noexcept;
+
+#else // defined(BOOST_FILESYSTEM_DOXYGEN)
+
+    template< typename Path >
+    typename std::enable_if<
+        std::is_same< Path, boost::filesystem::path >::value,
+        result_type
+    >::type operator()(Path const& p) const noexcept
+    {
+        return boost::filesystem::hash_value(p);
+    }
+
+#endif // defined(BOOST_FILESYSTEM_DOXYGEN)
+};
+
+} // namespace std
 
 //----------------------------------------------------------------------------//
 

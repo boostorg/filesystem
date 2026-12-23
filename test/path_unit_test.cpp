@@ -43,6 +43,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <functional>
 #include <cstring>
 #include <cwchar>
 #include <locale>
@@ -511,22 +512,6 @@ void test_relationals()
 {
     std::cout << "testing relationals..." << std::endl;
 
-    boost::hash< path > hash;
-
-#ifdef BOOST_FILESYSTEM_WINDOWS_API
-    // this is a critical use case to meet user expectations
-    CHECK(path("c:\\abc") == path("c:/abc"));
-    CHECK(hash(path("c:\\abc")) == hash(path("c:/abc")));
-    // separator style and redundant separators must not affect the hash value
-    CHECK(hash(path("c:\\abc//def")) == hash(path("c:/abc/def")));
-#else
-    //  A path beginning with two directory separators is parsed as a root name
-    //  (e.g. "//host"), whose separators are hashed as-is and must not be
-    //  collapsed: it must not hash the same as the root-directory path "/host"
-    //  Not strictly required by the equality contract, but desirable
-    CHECK(hash(path("//host")) != hash(path("/host")));
-#endif
-
     const path p("bar");
     const path p2("baz");
 
@@ -554,17 +539,6 @@ void test_relationals()
     CHECK(L"baz" == p2);
     CHECK(wstring(L"baz") == p2);
 
-    CHECK(hash(p) == hash(p));
-    CHECK(hash(p) != hash(p2)); // Not strictly required, but desirable
-
-    //  Paths that differ only in the number of redundant directory separators
-    //  (outside the root name) compare equal and must produce the same hash value
-    CHECK(path("foo/bar") == path("foo//bar"));
-    CHECK(hash(path("foo/bar")) == hash(path("foo//bar")));
-    CHECK(hash(path("foo//bar//baz")) == hash(path("foo/bar/baz")));
-    CHECK(hash(path("foo/")) == hash(path("foo//")));
-    CHECK(hash(path("/foo")) == hash(path("///foo")));
-
     CHECK(!(p != p));
     CHECK(p != p2);
     CHECK(p2 != p);
@@ -580,6 +554,40 @@ void test_relationals()
     CHECK(p >= p);
     CHECK(!(p >= p2));
     CHECK(p2 >= p);
+}
+
+//  test_hash  -----------------------------------------------------------------------//
+
+template< typename Hash >
+void test_hash(Hash const& hash)
+{
+    const path p("bar");
+    const path p2("baz");
+
+#ifdef BOOST_FILESYSTEM_WINDOWS_API
+    // this is a critical use case to meet user expectations
+    CHECK(path("c:\\abc") == path("c:/abc"));
+    CHECK(hash(path("c:\\abc")) == hash(path("c:/abc")));
+    // separator style and redundant separators must not affect the hash value
+    CHECK(hash(path("c:\\abc//def")) == hash(path("c:/abc/def")));
+#else
+    //  A path beginning with two directory separators is parsed as a root name
+    //  (e.g. "//host"), whose separators are hashed as-is and must not be
+    //  collapsed: it must not hash the same as the root-directory path "/host"
+    //  Not strictly required by the equality contract, but desirable
+    CHECK(hash(path("//host")) != hash(path("/host")));
+#endif
+
+    CHECK(hash(p) == hash(p));
+    CHECK(hash(p) != hash(p2)); // Not strictly required, but desirable
+
+    //  Paths that differ only in the number of redundant directory separators
+    //  (outside the root name) compare equal and must produce the same hash value
+    CHECK(path("foo/bar") == path("foo//bar"));
+    CHECK(hash(path("foo/bar")) == hash(path("foo//bar")));
+    CHECK(hash(path("foo//bar//baz")) == hash(path("foo/bar/baz")));
+    CHECK(hash(path("foo/")) == hash(path("foo//")));
+    CHECK(hash(path("/foo")) == hash(path("///foo")));
 }
 
 //  test_inserter_and_extractor  -----------------------------------------------------//
@@ -1260,6 +1268,8 @@ int test_main(int, char*[])
     test_modifiers();
     test_observers();
     test_relationals();
+    test_hash(boost::hash< path >());
+    test_hash(std::hash< path >());
     test_inserter_and_extractor();
     test_other_non_members();
     test_iterators();
