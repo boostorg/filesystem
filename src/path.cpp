@@ -109,12 +109,12 @@ const wchar_t separators[] = L"/\\";
 using boost::filesystem::detail::colon;
 using boost::filesystem::detail::questionmark;
 
-inline bool is_alnum(wchar_t c)
+inline bool is_alnum(wchar_t c) noexcept
 {
     return boost::filesystem::detail::is_letter(c) || (c >= L'0' && c <= L'9');
 }
 
-inline bool is_device_name_char(wchar_t c)
+inline bool is_device_name_char(wchar_t c) noexcept
 {
     // https://googleprojectzero.blogspot.com/2016/02/the-definitive-guide-on-win32-to-nt.html
     // Device names are:
@@ -162,20 +162,20 @@ inline size_type find_separator(const char* p, size_type size) noexcept
 #endif // BOOST_FILESYSTEM_WINDOWS_API
 
 // pos is position of the separator
-bool is_root_separator(string_type const& str, size_type root_dir_pos, size_type pos);
+bool is_root_separator(string_type const& str, size_type root_dir_pos, size_type pos) noexcept;
 
 // Returns: Size of the filename element that ends at end_pos (which is past-the-end position). 0 if no filename found.
-size_type find_filename_size(string_type const& str, size_type root_name_size, size_type end_pos);
+size_type find_filename_size(string_type const& str, size_type root_name_size, size_type end_pos) noexcept;
 
 // Returns: starting position of root directory or size if not found. Sets root_name_size to length
 // of the root name if the characters before the returned position (if any) are considered a root name.
-size_type find_root_directory_start(const value_type* path, size_type size, size_type& root_name_size);
+size_type find_root_directory_start(const value_type* path, size_type size, size_type& root_name_size) noexcept;
 
 // Returns: the first element of the path
-substring first_element(string_type const& src);
+substring first_element(string_type const& src) noexcept;
 
 // Checks if the second string overlaps in memory with the first string
-inline bool is_overlapping(string_type const& str, const value_type* arg)
+inline bool is_overlapping(string_type const& str, const value_type* arg) noexcept
 {
     std::less< const value_type* > ptr_less{};
     return !(ptr_less(arg, str.data()) || ptr_less(str.data() + str.size(), arg));
@@ -1113,7 +1113,7 @@ namespace {
 //  is_root_separator  ---------------------------------------------------------------//
 
 // pos is position of the separator
-inline bool is_root_separator(string_type const& str, size_type root_dir_pos, size_type pos)
+inline bool is_root_separator(string_type const& str, size_type root_dir_pos, size_type pos) noexcept
 {
     BOOST_ASSERT_MSG(pos < str.size() && fs::detail::is_directory_separator(str[pos]), "precondition violation");
 
@@ -1127,7 +1127,7 @@ inline bool is_root_separator(string_type const& str, size_type root_dir_pos, si
 //  find_filename_size  --------------------------------------------------------------//
 
 // Returns: Size of the filename element that ends at end_pos (which is past-the-end position). 0 if no filename found.
-inline size_type find_filename_size(string_type const& str, size_type root_name_size, size_type end_pos)
+inline size_type find_filename_size(string_type const& str, size_type root_name_size, size_type end_pos) noexcept
 {
     size_type pos = end_pos;
     while (pos > root_name_size)
@@ -1147,13 +1147,13 @@ inline size_type find_filename_size(string_type const& str, size_type root_name_
 //  find_root_directory_start  -------------------------------------------------------//
 
 // Returns: starting position of root directory or size if not found
-size_type find_root_directory_start(const value_type* path, size_type size, size_type& root_name_size)
+size_type find_root_directory_start(const value_type* path, size_type size, size_type& root_name_size) noexcept
 {
 #ifdef BOOST_FILESYSTEM_WINDOWS_API
     struct local
     {
         // Parses "\??\" or "\Global??\" prefix
-        static bool parse_nt_path_prefix(const value_type* path, size_type size, size_type& pos)
+        static bool parse_nt_path_prefix(const value_type* path, size_type size, size_type& pos) noexcept
         {
             size_type i = 1u;
             if (size >= 10u &&
@@ -1178,7 +1178,7 @@ size_type find_root_directory_start(const value_type* path, size_type size, size
 
         // Parses the "UNC" NT device name, followed by hostname and share, in the prefixed paths
         // (e.g. "\\?\UNC\hostname\share"). If parsed, sets pos to the beginning of share.
-        static bool parse_unc_device_prefix(const value_type* path, size_type size, size_type& pos)
+        static bool parse_unc_device_prefix(const value_type* path, size_type size, size_type& pos) noexcept
         {
             size_type i = pos;
             if ((size - i) >= 4u &&
@@ -1317,7 +1317,7 @@ find_next_separator:
 
 //   returns the first element of the path, excluding extra separators;
 //   if src.empty(), returns an empty substring.
-substring first_element(string_type const& src)
+substring first_element(string_type const& src) noexcept
 {
     substring element = { src.data(), 0 };
     if (src.empty())

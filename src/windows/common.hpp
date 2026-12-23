@@ -66,12 +66,12 @@ using unique_handle = boost::scope::unique_resource< HANDLE, handle_deleter, han
 BOOST_INLINE_VARIABLE BOOST_CONSTEXPR_OR_CONST wchar_t colon = L':';
 BOOST_INLINE_VARIABLE BOOST_CONSTEXPR_OR_CONST wchar_t questionmark = L'?';
 
-inline bool is_letter(wchar_t c)
+inline bool is_letter(wchar_t c) noexcept
 {
     return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z');
 }
 
-inline bool equal_extension(wchar_t const* p, wchar_t const (&x1)[5], wchar_t const (&x2)[5])
+inline bool equal_extension(wchar_t const* p, wchar_t const (&x1)[5], wchar_t const (&x2)[5]) noexcept
 {
     return (p[0] == x1[0] || p[0] == x2[0]) &&
         (p[1] == x1[1] || p[1] == x2[1]) &&
@@ -94,7 +94,7 @@ inline boost::filesystem::perms make_permissions(boost::filesystem::path const& 
 
 ULONG get_reparse_point_tag_ioctl(HANDLE h, boost::filesystem::path const& p, boost::system::error_code* ec);
 
-inline bool is_reparse_point_tag_a_symlink(ULONG reparse_point_tag)
+inline bool is_reparse_point_tag_a_symlink(ULONG reparse_point_tag) noexcept
 {
     return reparse_point_tag == IO_REPARSE_TAG_SYMLINK
         // Issue 9016 asked that NTFS directory junctions be recognized as directories.
