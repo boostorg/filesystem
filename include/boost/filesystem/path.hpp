@@ -2159,6 +2159,13 @@ class path_iterator :
         boost::bidirectional_traversal_tag
     >
 {
+public:
+    path_iterator() noexcept :
+        m_path_ptr(nullptr),
+        m_pos(0)
+    {
+    }
+
 private:
     friend class boost::iterator_core_access;
     friend class boost::filesystem::path;
