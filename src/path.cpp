@@ -735,7 +735,7 @@ BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v3
         // Compare the current elements; the result is the same as comparing
         // the element pathnames as strings.
         const size_type common_size = element1.size < element2.size ? element1.size : element2.size;
-        int cmp = std::char_traits<value_type>::compare(element1.ptr, element2.ptr, common_size);
+        int cmp = string_type::traits_type::compare(element1.ptr, element2.ptr, common_size);
         if (cmp != 0)
             return cmp;
         else if (element1.size != element2.size)
@@ -760,7 +760,7 @@ BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v4
         // Compare the current elements; the result is the same as comparing
         // the element pathnames as strings.
         const size_type common_size = element1.size < element2.size ? element1.size : element2.size;
-        int cmp = std::char_traits<value_type>::compare(element1.ptr, element2.ptr, common_size);
+        int cmp = string_type::traits_type::compare(element1.ptr, element2.ptr, common_size);
         if (cmp != 0)
             return cmp;
         else if (element1.size != element2.size)
