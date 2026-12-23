@@ -13,6 +13,10 @@
 * Fixed `hash_value(path)` to ignore redundant directory separators, so that paths that compare equal (e.g. `path("foo/bar")` and `path("foo//bar")`) now always
   produce the same hash value, satisfying the documented equality contract. The root name, if any, is hashed as-is and its separators are not collapsed.
   On Windows, the separator style is normalized as well. Note that the hash values produced may differ from those of previous releases.
+* Comparisons between paths, including `path::compare` and comparison operators, and between `directory_entry` objects, are made `noexcept`. Note that comparisons
+  that require conversion from a path source (e.g. comparisons or paths with strings) are still not `noexcept` and may throw. ([github_issue 256])
+* [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
+  is now `true` in [*v4]. ([github_pr 359])
 * [*v4:] `path::lexically_normal` now removes dot-dot ("..") elements that attempt to refer to a parent directory of the root
   directory, since no such directory exists. For example, `path("/../foo").lexically_normal()` now returns `path("/foo")`.
 * [*v4:] `path::lexically_normal` no longer removes the directory separator preceding a filename cancelled by a dot-dot ("..")
@@ -31,8 +35,6 @@
   are treated as roots of a filesystem on all platforms, and are their own parents.
   `path::has_parent_path` is defined as `!parent_path().empty()`, as in `std::filesystem`, so it now returns
   `true` for non-empty root paths such as `path("/")` in v4; in v3 it returned `false` for them.
-* [*v4:] `path::compare` now separately compares root name and root directory, before comparing the relative path elements. For example, `path("/a") > path("z")`
-  is now `true` in [*v4]. ([github_pr 359])
 * Removed workarounds for older Windows SDKs and Windows targets older than Windows 10.
 * On Windows, use a more robust way to query environment variables in `temp_directory_path` to avoid attempting to use garbage paths if another thread
   is concurrently modifying one of the environment variables used by `temp_directory_path`.

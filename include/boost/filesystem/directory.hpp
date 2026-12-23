@@ -913,7 +913,7 @@ public:
      *
      * \returns `this->path() == rhs.path()`.
      */
-    bool operator==(directory_entry const& rhs) const { return m_path == rhs.m_path; }
+    bool operator==(directory_entry const& rhs) const noexcept { return m_path == rhs.m_path; }
 
     /*!
      * \brief Compares two directory entries for inequivalence.
@@ -922,7 +922,7 @@ public:
      *
      * \returns `this->path() != rhs.path()`.
      */
-    bool operator!=(directory_entry const& rhs) const { return m_path != rhs.m_path; }
+    bool operator!=(directory_entry const& rhs) const noexcept { return m_path != rhs.m_path; }
 
     /*!
      * \brief Compares two directory entries for less.
@@ -931,7 +931,7 @@ public:
      *
      * \returns `this->path() < rhs.path()`.
      */
-    bool operator<(directory_entry const& rhs) const { return m_path < rhs.m_path; }
+    bool operator<(directory_entry const& rhs) const noexcept { return m_path < rhs.m_path; }
 
     /*!
      * \brief Compares two directory entries for less or equal.
@@ -940,7 +940,7 @@ public:
      *
      * \returns `this->path() <= rhs.path()`.
      */
-    bool operator<=(directory_entry const& rhs) const { return m_path <= rhs.m_path; }
+    bool operator<=(directory_entry const& rhs) const noexcept { return m_path <= rhs.m_path; }
 
     /*!
      * \brief Compares two directory entries for greater.
@@ -949,7 +949,7 @@ public:
      *
      * \returns `this->path() > rhs.path()`.
      */
-    bool operator>(directory_entry const& rhs) const { return m_path > rhs.m_path; }
+    bool operator>(directory_entry const& rhs) const noexcept { return m_path > rhs.m_path; }
 
     /*!
      * \brief Compares two directory entries for greater or equal.
@@ -958,7 +958,7 @@ public:
      *
      * \returns `this->path() >= rhs.path()`.
      */
-    bool operator>=(directory_entry const& rhs) const { return m_path >= rhs.m_path; }
+    bool operator>=(directory_entry const& rhs) const noexcept { return m_path >= rhs.m_path; }
 
 #if !defined(BOOST_FILESYSTEM_DOXYGEN)
 private:

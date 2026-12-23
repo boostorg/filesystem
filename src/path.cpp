@@ -99,6 +99,7 @@ namespace {
 using value_type = path::value_type;
 using string_type = path::string_type;
 using size_type = string_type::size_type;
+using substring = boost::filesystem::detail::path_algorithms::substring;
 
 #ifdef BOOST_FILESYSTEM_WINDOWS_API
 
@@ -170,14 +171,8 @@ size_type find_filename_size(string_type const& str, size_type root_name_size, s
 // of the root name if the characters before the returned position (if any) are considered a root name.
 size_type find_root_directory_start(const value_type* path, size_type size, size_type& root_name_size);
 
-// Finds position and size of the first element of the path
-void first_element(string_type const& src, size_type& element_pos, size_type& element_size, size_type size);
-
-// Finds position and size of the first element of the path
-inline void first_element(string_type const& src, size_type& element_pos, size_type& element_size)
-{
-    first_element(src, element_pos, element_size, src.size());
-}
+// Returns: the first element of the path
+substring first_element(string_type const& src);
 
 // Checks if the second string overlaps in memory with the first string
 inline bool is_overlapping(string_type const& str, const value_type* arg)
@@ -720,18 +715,23 @@ BOOST_FILESYSTEM_DECL void path_algorithms::append_v4(path& p, const value_type*
 
 BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v3
 (
-    path_impl::path_iterator first1, path_impl::path_iterator const& last1,
-    path_impl::path_iterator first2, path_impl::path_iterator const& last2
-)
+    path const& p1, string_type::size_type first1, substring element1, string_type::size_type last1,
+    path const& p2, string_type::size_type first2, substring element2, string_type::size_type last2
+) noexcept
 {
     for (; first1 != last1 && first2 != last2;)
     {
-        const int cmp = first1->native().compare(first2->native());
+        // Compare the current elements; the result is the same as comparing
+        // the element pathnames as strings.
+        const size_type common_size = element1.size < element2.size ? element1.size : element2.size;
+        int cmp = std::char_traits<value_type>::compare(element1.ptr, element2.ptr, common_size);
         if (cmp != 0)
             return cmp;
+        else if (element1.size != element2.size)
+            return element1.size < element2.size ? -1 : 1;
 
-        path_algorithms::increment_v3(first1);
-        path_algorithms::increment_v3(first2);
+        path_algorithms::increment_v3(p1, first1, element1);
+        path_algorithms::increment_v3(p2, first2, element2);
     }
     if (first1 == last1 && first2 == last2)
         return 0;
@@ -740,30 +740,39 @@ BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v3
 
 BOOST_FILESYSTEM_DECL int path_algorithms::lex_compare_v4
 (
-    path_impl::path_iterator first1, path_impl::path_iterator const& last1,
-    path_impl::path_iterator first2, path_impl::path_iterator const& last2
-)
+    path const& p1, string_type::size_type first1, substring element1, string_type::size_type last1,
+    path const& p2, string_type::size_type first2, substring element2, string_type::size_type last2
+) noexcept
 {
     for (; first1 != last1 && first2 != last2;)
     {
-        const int cmp = first1->native().compare(first2->native());
+        // Compare the current elements; the result is the same as comparing
+        // the element pathnames as strings.
+        const size_type common_size = element1.size < element2.size ? element1.size : element2.size;
+        int cmp = std::char_traits<value_type>::compare(element1.ptr, element2.ptr, common_size);
         if (cmp != 0)
             return cmp;
+        else if (element1.size != element2.size)
+            return element1.size < element2.size ? -1 : 1;
 
-        path_algorithms::increment_v4(first1);
-        path_algorithms::increment_v4(first2);
+        path_algorithms::increment_v4(p1, first1, element1);
+        path_algorithms::increment_v4(p2, first2, element2);
     }
     if (first1 == last1 && first2 == last2)
         return 0;
     return first1 == last1 ? -1 : 1;
 }
 
-BOOST_FILESYSTEM_DECL int path_algorithms::compare_v3(path const& left, path const& right)
+BOOST_FILESYSTEM_DECL int path_algorithms::compare_v3(path const& left, path const& right) noexcept
 {
-    return path_algorithms::lex_compare_v3(left.begin(), left.end(), right.begin(), right.end());
+    substring element1 = first_element(left.m_pathname);
+    substring element2 = first_element(right.m_pathname);
+    return path_algorithms::lex_compare_v3(
+        left, 0, element1, left.m_pathname.size(),
+        right, 0, element2, right.m_pathname.size());
 }
 
-BOOST_FILESYSTEM_DECL int path_algorithms::compare_v4(path const& left, path const& right)
+BOOST_FILESYSTEM_DECL int path_algorithms::compare_v4(path const& left, path const& right) noexcept
 {
     size_type left_root_name_size, right_root_name_size;
     const size_type left_root_dir_pos = find_root_directory_start(left.m_pathname.c_str(), left.m_pathname.size(), left_root_name_size);
@@ -779,7 +788,11 @@ BOOST_FILESYSTEM_DECL int path_algorithms::compare_v4(path const& left, path con
         return left_has_root_dir ? 1 : -1;
 
     // The roots match, so only the relative path elements can differ.
-    return path_algorithms::lex_compare_v4(left.begin(), left.end(), right.begin(), right.end());
+    substring element1 = first_element(left.m_pathname);
+    substring element2 = first_element(right.m_pathname);
+    return path_algorithms::lex_compare_v4(
+        left, 0, element1, left.m_pathname.size(),
+        right, 0, element2, right.m_pathname.size());
 }
 
 //  append_separator_if_needed  ------------------------------------------------------//
@@ -1302,38 +1315,40 @@ find_next_separator:
 
 //  first_element ----------------------------------------------------------------------//
 
-//   sets pos and len of first element, excluding extra separators
-//   if src.empty(), sets pos,len to 0,0.
-void first_element(string_type const& src, size_type& element_pos, size_type& element_size, size_type size)
+//   returns the first element of the path, excluding extra separators;
+//   if src.empty(), returns an empty substring.
+substring first_element(string_type const& src)
 {
-    element_pos = 0;
-    element_size = 0;
+    substring element = { src.data(), 0 };
     if (src.empty())
-        return;
+        return element;
 
     size_type root_name_size = 0;
-    size_type root_dir_pos = find_root_directory_start(src.c_str(), size, root_name_size);
+    size_type root_dir_pos = find_root_directory_start(src.c_str(), src.size(), root_name_size);
 
     // First element is the root name, if there is one
     if (root_name_size > 0)
     {
-        element_size = root_name_size;
-        return;
+        element.ptr = src.data();
+        element.size = root_name_size;
+        return element;
     }
 
     // Otherwise, the root directory
-    if (root_dir_pos < size)
+    if (root_dir_pos < src.size())
     {
-        element_pos = root_dir_pos;
-        element_size = 1u;
-        return;
+        element.ptr = separators; // generic format; see docs
+        element.size = 1;
+        return element;
     }
 
     // Otherwise, the first filename or directory name in a relative path
     size_type end_pos = src.find_first_of(separators);
     if (end_pos == string_type::npos)
         end_pos = src.size();
-    element_size = end_pos;
+    element.ptr = src.data();
+    element.size = end_pos;
+    return element;
 }
 
 } // unnamed namespace
@@ -1593,18 +1608,10 @@ BOOST_FILESYSTEM_DECL path::iterator path::begin() const
 {
     iterator itr;
     itr.m_path_ptr = this;
+    itr.m_pos = 0; // the first element always starts at position 0
 
-    size_type element_size;
-    first_element(m_pathname, itr.m_pos, element_size);
-
-    if (element_size > 0)
-    {
-        itr.m_element = m_pathname.substr(itr.m_pos, element_size);
-#ifdef BOOST_FILESYSTEM_WINDOWS_API
-        if (itr.m_element.m_pathname.size() == 1u && itr.m_element.m_pathname[0] == path::preferred_separator)
-            itr.m_element.m_pathname[0] = path::separator;
-#endif
-    }
+    detail::path_algorithms::substring element = first_element(m_pathname);
+    itr.m_element.assign(element.ptr, element.ptr + element.size);
 
     return itr;
 }

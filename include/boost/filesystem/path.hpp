@@ -115,8 +115,8 @@ struct path_algorithms
     BOOST_FILESYSTEM_DECL static void make_preferred_v4(path& p);
 #endif
 
-    BOOST_FILESYSTEM_DECL static int compare_v3(path const& left, path const& right);
-    BOOST_FILESYSTEM_DECL static int compare_v4(path const& left, path const& right);
+    BOOST_FILESYSTEM_DECL static int compare_v3(path const& left, path const& right) noexcept;
+    BOOST_FILESYSTEM_DECL static int compare_v4(path const& left, path const& right) noexcept;
 
     BOOST_FILESYSTEM_DECL static void append_v3(path& p, const value_type* b, const value_type* e);
     BOOST_FILESYSTEM_DECL static void append_v4(path& p, const value_type* b, const value_type* e);
@@ -140,14 +140,25 @@ struct path_algorithms
 
     BOOST_FILESYSTEM_DECL static int lex_compare_v3
     (
-        path_impl::path_iterator first1, path_impl::path_iterator const& last1,
-        path_impl::path_iterator first2, path_impl::path_iterator const& last2
-    );
+        path const& p1, string_type::size_type first1, substring element1, string_type::size_type last1,
+        path const& p2, string_type::size_type first2, substring element2, string_type::size_type last2
+    ) noexcept;
     BOOST_FILESYSTEM_DECL static int lex_compare_v4
     (
-        path_impl::path_iterator first1, path_impl::path_iterator const& last1,
-        path_impl::path_iterator first2, path_impl::path_iterator const& last2
-    );
+        path const& p1, string_type::size_type first1, substring element1, string_type::size_type last1,
+        path const& p2, string_type::size_type first2, substring element2, string_type::size_type last2
+    ) noexcept;
+
+    static int lex_compare_v3
+    (
+        path_impl::path_iterator const& first1, path_impl::path_iterator const& last1,
+        path_impl::path_iterator const& first2, path_impl::path_iterator const& last2
+    ) noexcept;
+    static int lex_compare_v4
+    (
+        path_impl::path_iterator const& first1, path_impl::path_iterator const& last1,
+        path_impl::path_iterator const& first2, path_impl::path_iterator const& last2
+    ) noexcept;
 
     BOOST_FILESYSTEM_DECL static void increment_v3(path const& p, string_type::size_type& pos, substring& element) noexcept;
     BOOST_FILESYSTEM_DECL static void increment_v4(path const& p, string_type::size_type& pos, substring& element) noexcept;
@@ -1756,7 +1767,7 @@ public:
      *         root directory orders after one without. If both roots match, the relative path elements are compared lexicographically.
      *         In **v3**, all path elements are compared lexicographically as if by iteration over [`begin()`, `end()`).
      */
-    int compare(path const& p) const;
+    int compare(path const& p) const noexcept;
 
     /*!
      * \returns `compare(path(source))`.
@@ -2248,7 +2259,7 @@ private:
 
 //  std::lexicographical_compare would infinitely recurse because path iterators
 //  yield paths, so provide a path aware version
-bool lexicographical_compare(path_iterator first1, path_iterator const& last1, path_iterator first2, path_iterator const& last2);
+bool lexicographical_compare(path_iterator const& first1, path_iterator const& last1, path_iterator const& first2, path_iterator const& last2) noexcept;
 
 } // namespace path_impl
 } // namespace detail
@@ -2263,7 +2274,7 @@ bool lexicographical_compare(path_iterator first1, path_iterator const& last1, p
 
 using detail::path_impl::lexicographical_compare;
 
-BOOST_FORCEINLINE bool operator==(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator==(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) == 0;
 }
@@ -2292,7 +2303,7 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) == 0;
 }
 
-BOOST_FORCEINLINE bool operator!=(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator!=(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) != 0;
 }
@@ -2321,7 +2332,7 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) != 0;
 }
 
-BOOST_FORCEINLINE bool operator<(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator<(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) < 0;
 }
@@ -2350,7 +2361,7 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) > 0;
 }
 
-BOOST_FORCEINLINE bool operator<=(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator<=(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) <= 0;
 }
@@ -2379,7 +2390,7 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) >= 0;
 }
 
-BOOST_FORCEINLINE bool operator>(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator>(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) > 0;
 }
@@ -2408,7 +2419,7 @@ BOOST_FORCEINLINE typename std::enable_if<
     return rhs.compare(lhs) < 0;
 }
 
-BOOST_FORCEINLINE bool operator>=(path const& lhs, path const& rhs)
+BOOST_FORCEINLINE bool operator>=(path const& lhs, path const& rhs) noexcept
 {
     return lhs.compare(rhs) >= 0;
 }
@@ -2447,7 +2458,7 @@ BOOST_FORCEINLINE typename std::enable_if<
  *
  * \sa \ref path::compare.
  */
-bool operator==(path const& lhs, path const& rhs);
+bool operator==(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) == 0`.
  *
@@ -2468,7 +2479,7 @@ bool operator==(Source const& lhs, path const& rhs);
  *
  * \sa \ref path::compare.
  */
-bool operator!=(path const& lhs, path const& rhs);
+bool operator!=(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) != 0`.
  *
@@ -2489,7 +2500,7 @@ bool operator!=(Source const& lhs, path const& rhs);
  *
  * \sa \ref path::compare.
  */
-bool operator<(path const& lhs, path const& rhs);
+bool operator<(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) < 0`.
  *
@@ -2510,7 +2521,7 @@ bool operator<(Source const& lhs, path const& rhs);
  *
  * \sa \ref path::compare.
  */
-bool operator>(path const& lhs, path const& rhs);
+bool operator>(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) > 0`.
  *
@@ -2531,7 +2542,7 @@ bool operator>(Source const& lhs, path const& rhs);
  *
  * \sa \ref path::compare.
  */
-bool operator<=(path const& lhs, path const& rhs);
+bool operator<=(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) <= 0`.
  *
@@ -2552,7 +2563,7 @@ bool operator<=(Source const& lhs, path const& rhs);
  *
  * \sa \ref path::compare.
  */
-bool operator>=(path const& lhs, path const& rhs);
+bool operator>=(path const& lhs, path const& rhs) noexcept;
 /*!
  * \returns `lhs.compare(rhs) >= 0`.
  *
@@ -2587,7 +2598,7 @@ bool operator>=(Source const& lhs, path const& rhs);
  *
  * \note A `path`-aware `lexicographical_compare` algorithm is provided for historical reasons.
  */
-bool lexicographical_compare(path::const_iterator first1, path::const_iterator last1, path::const_iterator first2, path::const_iterator last2);
+bool lexicographical_compare(path::const_iterator first1, path::const_iterator last1, path::const_iterator first2, path::const_iterator last2) noexcept;
 //! @}
 
 //! \name path hashing
@@ -2891,6 +2902,38 @@ inline void path_algorithms::decrement_v4(path_impl::path_iterator& it)
     it.m_pos = pos;
 }
 
+inline int path_algorithms::lex_compare_v3
+(
+    path_impl::path_iterator const& first1, path_impl::path_iterator const& last1,
+    path_impl::path_iterator const& first2, path_impl::path_iterator const& last2
+) noexcept
+{
+    BOOST_ASSERT(first1.m_path_ptr == last1.m_path_ptr);
+    BOOST_ASSERT(first2.m_path_ptr == last2.m_path_ptr);
+
+    substring element1 = { first1.m_element.m_pathname.data(), first1.m_element.m_pathname.size() };
+    substring element2 = { first2.m_element.m_pathname.data(), first2.m_element.m_pathname.size() };
+    return path_algorithms::lex_compare_v3(
+        *first1.m_path_ptr, first1.m_pos, element1, last1.m_pos,
+        *first2.m_path_ptr, first2.m_pos, element2, last2.m_pos);
+}
+
+inline int path_algorithms::lex_compare_v4
+(
+    path_impl::path_iterator const& first1, path_impl::path_iterator const& last1,
+    path_impl::path_iterator const& first2, path_impl::path_iterator const& last2
+) noexcept
+{
+    BOOST_ASSERT(first1.m_path_ptr == last1.m_path_ptr);
+    BOOST_ASSERT(first2.m_path_ptr == last2.m_path_ptr);
+
+    substring element1 = { first1.m_element.m_pathname.data(), first1.m_element.m_pathname.size() };
+    substring element2 = { first2.m_element.m_pathname.data(), first2.m_element.m_pathname.size() };
+    return path_algorithms::lex_compare_v4(
+        *first1.m_path_ptr, first1.m_pos, element1, last1.m_pos,
+        *first2.m_path_ptr, first2.m_pos, element2, last2.m_pos);
+}
+
 } // namespace detail
 
 #if !defined(BOOST_FILESYSTEM_DOXYGEN)
@@ -3007,7 +3050,7 @@ BOOST_FORCEINLINE path& path::replace_extension(path const& new_extension)
     return *this;
 }
 
-BOOST_FORCEINLINE int path::compare(path const& p) const
+BOOST_FORCEINLINE int path::compare(path const& p) const noexcept
 {
     return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::compare)(*this, p);
 }
@@ -3079,7 +3122,7 @@ BOOST_FORCEINLINE void path_iterator::decrement()
     BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::decrement)(*this);
 }
 
-BOOST_FORCEINLINE bool lexicographical_compare(path_iterator first1, path_iterator const& last1, path_iterator first2, path_iterator const& last2)
+BOOST_FORCEINLINE bool lexicographical_compare(path_iterator const& first1, path_iterator const& last1, path_iterator const& first2, path_iterator const& last2) noexcept
 {
     return BOOST_FILESYSTEM_VERSIONED_SYM(detail::path_algorithms::lex_compare)(first1, last1, first2, last2) < 0;
 }
